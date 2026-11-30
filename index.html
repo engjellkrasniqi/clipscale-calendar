@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Calendar · Clipscale Studio</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="https://www.clipscale.studio"><img class="navlogo" src="navlogo.png" alt="Clipscale Studio"></a>
+  <div class="who"><small id="who"></small><button class="btn sm" id="signOut" hidden>Sign out</button></div>
+</header>
+
+<main id="login" hidden>
+  <div class="card">
+    <div class="eyebrow">Team calendar</div>
+    <h1>Sign <span class="gt">in</span></h1>
+    <p class="note">Enter your work email. We'll send you a sign-in link, so there's no password.</p>
+    <form id="fLogin" class="mrow">
+      <input type="email" id="lEmail" required placeholder="you@clipscale.studio" aria-label="Email" autocomplete="email">
+      <button class="btn pri" id="lBtn">Send link</button>
+    </form>
+    <p class="note" id="lMsg" hidden></p>
+  </div>
+</main>
+
+<main id="app" hidden>
+  <div class="top">
+    <div><div class="eyebrow" id="eyebrow">Team schedule</div><h1 id="title">Month</h1></div>
+    <div class="nav">
+      <button class="btn ico" id="prev" aria-label="Previous month">‹</button>
+      <button class="btn" id="today">Today</button>
+      <button class="btn ico" id="next" aria-label="Next month">›</button>
+    </div>
+  </div>
+  <div class="tools">
+    <select id="fClient" aria-label="Filter by client" hidden><option value="">All clients</option></select>
+    <select id="fPerson" aria-label="Filter by team member"><option value="">Everyone</option></select>
+    <button class="btn pri" id="addBtn" hidden>+ Add assignment</button>
+    <button class="btn" id="manageBtn" hidden>Team &amp; clients</button>
+    <span class="status" id="status">Loading…</span>
+  </div>
+  <p class="note" id="hint"></p>
+  <div class="grid" id="grid" aria-label="Month calendar"></div>
+  <div class="list" id="list"></div>
+  <div class="legend" id="legend"></div>
+  <section class="sum" id="sum" hidden><div class="eyebrow">Overview</div><h2 id="sumTitle">Who works with whom</h2>
+    <div class="scroll"><table id="matrix"></table></div></section>
+</main>
+
+<main id="msg" hidden><div class="card"><h1 id="msgTitle"></h1><p class="note" id="msgText"></p></div></main>
+
+<footer><img src="wordmark.png" alt="Clipscale Studio"></footer>
+
+<dialog id="dEntry"><form class="dlg" id="fEntry">
+  <h3 id="eTitle">Add assignment</h3>
+  <div class="row">
+    <label>Date<input type="date" id="eDate" required></label>
+    <label id="untilWrap">Until (optional)<input type="date" id="eUntil"></label>
+  </div>
+  <label class="chk" id="skipWrap"><input type="checkbox" id="eSkip" checked>Skip weekends</label>
+  <div class="row">
+    <label>Team member<select id="ePerson" required></select></label>
+    <label>Client<select id="eClient" required></select></label>
+  </div>
+  <label>Note (optional)<input type="text" id="eNote" maxlength="120" placeholder="e.g. Editing 3 shorts, 9:00–17:00"></label>
+  <p class="err" id="eErr" hidden></p>
+  <div class="acts">
+    <button type="button" class="btn danger" id="eDel" hidden>Delete</button>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button class="btn pri" id="eSave">Save</button>
+  </div>
+</form></dialog>
+
+<dialog id="dManage"><div class="dlg">
+  <h3>Team &amp; clients</h3>
+  <strong>Team members</strong><div id="mPeople"></div>
+  <div class="mrow"><input type="text" id="newPerson" placeholder="New team member name" aria-label="New team member"><button class="btn" id="addPerson">Add</button></div>
+  <strong>Clients</strong>
+  <p class="note" style="margin:0">“Copy link” gives you a private, view-only link to send that client. It shows only their schedule.</p>
+  <div id="mClients"></div>
+  <div class="mrow"><input type="text" id="newClient" placeholder="New client name" aria-label="New client"><button class="btn" id="addClient">Add</button></div>
+  <p class="err" id="mErr" hidden></p>
+  <div class="acts"><button class="btn" data-close>Done</button></div>
+</div></dialog>
+
+<dialog id="dConfirm"><div class="dlg">
+  <h3 id="cTitle">Are you sure?</h3><p id="cText" style="margin:0"></p>
+  <div class="acts"><button class="btn" data-close>Cancel</button><button class="btn pri" id="cOk">Delete</button></div>
+</div></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
