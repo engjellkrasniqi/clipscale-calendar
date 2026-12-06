@@ -115,7 +115,7 @@ button.steps{cursor:pointer}button.steps:hover em{color:var(--ink)}
 .none{color:var(--mute);font-size:13px;margin:6px 4px}
 
 /* platforms */
-.pl-facebook{--pc:#1877f2}.pl-snapchat{--pc:#fffc00}.pl-tiktok{--pc:#ff0050}
+.pl-facebook{--pc:#1877f2}.pl-snapchat{--pc:#fffc00}.pl-tiktok{--pc:#ff0050}.pl-youtube{--pc:#ff0000}
 .dotp{background:var(--pc)}
 .plats{display:flex;gap:8px;flex-wrap:wrap}
 .pl{flex-direction:row;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer;font-size:14px}

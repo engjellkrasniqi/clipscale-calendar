@@ -70,7 +70,7 @@ async function loadLists(){
 }
 
 // ---------- rendering ----------
-const PLATS = [['facebook','Facebook','FB'],['snapchat','Snapchat','Snap'],['tiktok','TikTok','TikTok']];
+const PLATS = [['facebook','Facebook','FB'],['snapchat','Snapchat','Snap'],['tiktok','TikTok','TikTok'],['youtube','YouTube','YT']];
 const safeUrl = u => /^https?:\/\/[^\s"'<>]+$/i.test(u || '') ? u : '';
 const shown = () => entries.filter(e => (!fil.client || e.client_id === fil.client) && (!fil.person || e.person_id === fil.person) && (!fil.status || (e.status || 'assigned') === fil.status));
 const label = e => e.title || client(e.client_id).name;
