@@ -70,44 +70,77 @@ async function loadLists(){
 }
 
 // ---------- rendering ----------
+const PLATS = [['facebook','Facebook','FB'],['snapchat','Snapchat','Snap'],['tiktok','TikTok','TikTok']];
+const safeUrl = u => /^https?:\/\/[^\s"'<>]+$/i.test(u || '') ? u : '';
+const shown = () => entries.filter(e => (!fil.client || e.client_id === fil.client) && (!fil.person || e.person_id === fil.person) && (!fil.status || (e.status || 'assigned') === fil.status));
+const label = e => e.title || client(e.client_id).name;
+const fmtDay = s => { const d = parse(s); return DOW[(d.getDay()+6)%7] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0,3); };
+
+function steps(st, attr){
+  const team = mode === 'team', n = stageIdx(st), lab = STAGES[n][1];
+  const tag = team ? 'button type="button" ' + attr + ' title="Click to move to the next stage"' : 'div';
+  return `<${tag} class="steps s-${STAGES[n][0]}" aria-label="Status: ${lab}">${STAGES.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}<em>${lab}</em></${team ? 'button' : 'div'}>`;
+}
+function platBadges(e, full){
+  const pub = e.published || {};
+  return (e.platforms || []).map(p => { const P = PLATS.find(x => x[0] === p); if (!P) return '';
+    const u = safeUrl(pub[p]), txt = (full ? P[1] : P[2]) + (u ? ' ✓' : '');
+    return u ? `<a class="pb pl-${p}" href="${esc(u)}" target="_blank" rel="noopener" title="Open the ${P[1]} post">${esc(txt)} ↗</a>` : `<span class="pb pl-${p}" title="${P[1]}: not posted yet">${esc(txt)}</span>`; }).join('');
+}
+// Full card, used in the day view
+function card(e){
+  const c = client(e.client_id), yt = safeUrl(e.youtube_url), subs = e.subtasks || [], team = mode === 'team';
+  return `<article class="task" style="--c:${safeColor(c.color)}" data-id="${esc(e.id)}">
+    <div class="thead"><div><strong>${esc(label(e))}</strong><small>${esc(e.title ? c.name + ' · ' : '')}${esc(pName(e.person_id))}</small></div>
+      ${team ? '<button type="button" class="btn sm" data-edit>Edit</button>' : ''}</div>
+    ${steps(e.status, 'data-next')}
+    <div class="plrow">${platBadges(e, true)}${yt ? `<a class="pb yt" href="${esc(yt)}" target="_blank" rel="noopener">▶ YouTube original ↗</a>` : ''}</div>
+    ${subs.length ? `<div class="subs"><small class="cap">Shorts</small>${subs.map((x, i) => { const u = safeUrl(x.url);
+      return `<div class="sub"><span>${esc(x.title || 'Short ' + (i+1))}</span>${steps(x.status, 'data-nextsub="' + i + '"')}${u ? `<a class="pb" href="${esc(u)}" target="_blank" rel="noopener">Posted ↗</a>` : ''}</div>`; }).join('')}</div>` : ''}
+    ${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}
+  </article>`;
+}
+// Compact card, used in the team-member columns
+function mini(e){
+  const c = client(e.client_id), subs = e.subtasks || [];
+  return `<button type="button" class="mini" style="--c:${safeColor(c.color)}" data-open="${esc(e.id)}">
+    <small>${esc(fmtDay(e.date))}${e.title ? ' · ' + esc(c.name) : ''}</small><strong>${esc(label(e))}</strong>
+    <span class="mrow2"><span class="ms s-${esc(e.status || 'assigned')}">${STAGES[stageIdx(e.status)][2]}</span>${(e.platforms || []).map(p => `<span class="dotp pl-${p}" title="${p}"></span>`).join('')}${subs.length ? `<span class="sc">+${subs.length} short${subs.length > 1 ? 's' : ''}</span>` : ''}</span>
+  </button>`;
+}
+
 function render(){
   const y = view.getFullYear(), m = view.getMonth(), team = mode === 'team';
   $('title').innerHTML = esc(MONTHS[m]) + ' <span class="gt">' + y + '</span>';
   const first = new Date(y, m, 1), off = (first.getDay()+6) % 7, dim = new Date(y, m+1, 0).getDate();
-  const weeks = Math.ceil((off + dim) / 7), todayS = ymd(new Date());
-  const shown = entries.filter(e => (!fil.client || e.client_id === fil.client) && (!fil.person || e.person_id === fil.person) && (!fil.status || (e.status || 'assigned') === fil.status));
+  const weeks = Math.ceil((off + dim) / 7), todayS = ymd(new Date()), list = shown();
   const byDay = {};
-  for (const e of shown) (byDay[e.date] ||= []).push(e);
-  for (const k in byDay) byDay[k].sort((a,b) => pName(a.person_id).localeCompare(pName(b.person_id)));
-  const chip = e => { const c = client(e.client_id);
-    const top = team ? c.name : pName(e.person_id), sub = team ? pName(e.person_id) + (e.note ? ' · ' + e.note : '') : (e.note || '');
-    return `<div class="chip${team ? ' edit' : ''}" style="--c:${safeColor(c.color)}" data-id="${esc(e.id)}" ${team ? 'tabindex="0" role="button"' : ''}>
-      <strong>${esc(top)}</strong>${sub ? `<small>${esc(sub)}</small>` : ''}${steps(e)}</div>`; };
-  const steps = e => { const n = stageIdx(e.status), lab = STAGES[n][1], short = STAGES[n][2];
-    return `<${team ? 'button type="button" data-next title="Move to the next stage"' : 'div'} class="steps s-${STAGES[n][0]}" aria-label="Status: ${lab}">${STAGES.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}<em>${short}</em></${team ? 'button' : 'div'}>`; };
+  for (const e of list) (byDay[e.date] ||= []).push(e);
   let h = DOW.map(d => `<div class="dow">${d}</div>`).join('');
   for (let i = 0; i < weeks*7; i++){
-    const d = new Date(y, m, 1 - off + i), s = ymd(d), list = byDay[s] || [];
-    const cls = ['day', d.getMonth() !== m && 'out', (i%7) > 4 && 'we', s === todayS && 'today', team && 'edit'].filter(Boolean).join(' ');
-    h += `<div class="${cls}" data-date="${s}"><div class="dn"><i>${d.getDate()}</i></div>${list.map(chip).join('')}</div>`;
+    const d = new Date(y, m, 1 - off + i), s = ymd(d), l = byDay[s] || [];
+    const cls = ['day', d.getMonth() !== m && 'out', (i%7) > 4 && 'we', s === todayS && 'today', l.length && 'has'].filter(Boolean).join(' ');
+    const dots = l.slice(0, 8).map(e => `<span class="dot s-${esc(e.status || 'assigned')}" style="--c:${safeColor(client(e.client_id).color)}"></span>`).join('') + (l.length > 8 ? `<span class="more">+${l.length - 8}</span>` : '');
+    h += `<button type="button" class="${cls}" data-date="${s}" aria-label="${esc(fmtDay(s))}: ${l.length} task${l.length === 1 ? '' : 's'}"><span class="dn"><i>${d.getDate()}</i>${l.length ? `<b>${l.length}</b>` : ''}</span><span class="dots">${dots}</span></button>`;
   }
   $('grid').innerHTML = h;
   const pre = `${y}-${String(m+1).padStart(2,'0')}`;
-  const days = Object.keys(byDay).filter(s => s.startsWith(pre)).sort();
-  $('list').innerHTML = days.length ? days.map(s => { const d = parse(s);
-    return `<div class="lrow" data-date="${s}"><div><b>${d.getDate()}</b><small>${DOW[(d.getDay()+6)%7]}</small></div><div class="chips">${byDay[s].map(chip).join('')}</div></div>`; }).join('')
-    : `<div class="empty">Nothing scheduled in ${MONTHS[m]} yet.</div>`;
-  if (team){
-    const used = new Set(entries.map(e => e.client_id));
-    $('legend').innerHTML = clients.filter(c => used.has(c.id)).map(c => `<span><i style="--c:${safeColor(c.color)}"></i>${esc(c.name)}</span>`).join('');
-    renderMatrix(pre);
-  } else $('legend').innerHTML = '';
+  const month = list.filter(e => e.date.startsWith(pre)).sort((a,b) => a.date.localeCompare(b.date));
+  const cols = (fil.person ? people.filter(p => p.id === fil.person) : people);
+  $('cols').innerHTML = cols.length ? cols.map(p => { const mine = month.filter(e => e.person_id === p.id);
+    return `<div class="col"><div class="colh"><strong>${esc(p.name)}</strong><span>${mine.length}</span></div>${mine.map(mini).join('') || '<p class="none">Nothing this month</p>'}</div>`; }).join('')
+    : '<p class="none">No tasks this month yet.</p>';
+  const used = new Set(entries.map(e => e.client_id));
+  $('legend').innerHTML = (team ? clients.filter(c => used.has(c.id)).map(c => `<span><i style="--c:${safeColor(c.color)}"></i>${esc(c.name)}</span>`).join('') : '') +
+    '<span class="lg"><span class="dot s-assigned" style="--c:#888"></span>Assigned</span><span class="lg"><span class="dot s-ongoing" style="--c:#888"></span>Ongoing</span><span class="lg"><span class="dot s-ready" style="--c:#888"></span>Ready</span>';
+  if (team) renderMatrix(pre);
+  if ($('dDay').open) renderDay();
 }
 function renderMatrix(pre){
   $('sumTitle').textContent = 'Who works with whom in ' + MONTHS[view.getMonth()];
   if (!people.length || !clients.length){ $('matrix').innerHTML = '<tbody><tr><td class="empty">Add team members and clients to see the summary.</td></tr></tbody>'; return; }
   const cnt = {}; for (const e of entries) if (e.date.startsWith(pre)){ const k = e.person_id + '|' + e.client_id; cnt[k] = (cnt[k]||0) + 1; }
-  $('matrix').innerHTML = `<thead><tr><th>Team member</th>${clients.map(c => `<th>${esc(c.name)}</th>`).join('')}<th>Days</th></tr></thead><tbody>` +
+  $('matrix').innerHTML = `<thead><tr><th>Team member</th>${clients.map(c => `<th>${esc(c.name)}</th>`).join('')}<th>Tasks</th></tr></thead><tbody>` +
     people.map(p => { let tot = 0; const cells = clients.map(c => { const n = cnt[p.id+'|'+c.id]||0; tot += n; return n ? `<td>${n}</td>` : '<td class="z">–</td>'; }).join('');
       return `<tr><td>${esc(p.name)}</td>${cells}<td><strong>${tot}</strong></td></tr>`; }).join('') + '</tbody>';
 }
@@ -117,26 +150,67 @@ function fillSelects(){
   if (mode === 'team'){ keep($('fClient'), clients, 'All clients'); keep($('eClient'), clients); keep($('ePerson'), people); }
 }
 
-// ---------- entry dialog (team only) ----------
-let editing = null;
+// ---------- day view ----------
+let dayOpen = null;
+function openDay(s){ dayOpen = s; renderDay(); $('dAdd').hidden = mode !== 'team'; if (!$('dDay').open) $('dDay').showModal(); }
+function renderDay(){
+  const d = parse(dayOpen), l = shown().filter(e => e.date === dayOpen).sort((a,b) => pName(a.person_id).localeCompare(pName(b.person_id)));
+  $('dTitle').textContent = DOW[(d.getDay()+6)%7] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
+  $('dList').innerHTML = l.length ? l.map(card).join('') : '<p class="none">Nothing scheduled on this day.</p>';
+}
+$('dAdd').onclick = () => { $('dDay').close(); openEntry(null, dayOpen); };
+
+// ---------- task dialog (team only) ----------
+let editing = null, subs = [];
+const fixUrl = v => { v = v.trim(); if (!v) return null; if (!/^https?:\/\//i.test(v)) v = 'https://' + v; return safeUrl(v) || null; };
+function platsChecked(){ return [...$('ePlats').querySelectorAll('input:checked')].map(i => i.value); }
+function renderPub(vals){
+  const cur = vals || Object.fromEntries([...$('ePub').querySelectorAll('input')].map(i => [i.dataset.p, i.value]));
+  $('ePub').innerHTML = platsChecked().map(p => `<label>${PLATS.find(x => x[0] === p)[1]} post link (once published)<input type="text" inputmode="url" data-p="${p}" maxlength="500" value="${esc(cur[p] || '')}" placeholder="Paste the link after it's posted"></label>`).join('');
+}
+function renderSubs(){
+  $('eSubs').innerHTML = subs.map((x, i) => `<div class="subed" data-i="${i}">
+    <div class="mrow"><input type="text" data-f="title" maxlength="100" value="${esc(x.title || '')}" placeholder="Short ${i+1} title" aria-label="Short ${i+1} title">
+      <select data-f="status" aria-label="Short ${i+1} status">${STAGES.map(st => `<option value="${st[0]}" ${x.status === st[0] ? 'selected' : ''}>${st[1]}</option>`).join('')}</select>
+      <button type="button" class="btn ico danger" data-rm aria-label="Remove short ${i+1}">×</button></div>
+    <input type="text" inputmode="url" data-f="url" maxlength="500" value="${esc(x.url || '')}" placeholder="Posted link (once published)" aria-label="Short ${i+1} posted link"></div>`).join('');
+  $('eAddSub').hidden = subs.length >= 2;
+}
+$('eSubs').addEventListener('input', ev => { const w = ev.target.closest('.subed'), f = ev.target.dataset.f; if (w && f) subs[+w.dataset.i][f] = ev.target.value; });
+$('eSubs').addEventListener('click', ev => { if (ev.target.closest('[data-rm]')){ subs.splice(+ev.target.closest('.subed').dataset.i, 1); renderSubs(); } });
+$('eAddSub').onclick = () => { if (subs.length < 2){ subs.push({ title: '', status: 'assigned', url: '' }); renderSubs(); $('eSubs').querySelector('.subed:last-child input').focus(); } };
+$('ePlats').addEventListener('change', () => renderPub());
+
 function openEntry(e, date){
   if (!people.length || !clients.length){ openManage(); return showErr('mErr', 'Add at least one team member and one client first.'); }
   editing = e || null;
-  $('eTitle').textContent = e ? 'Edit assignment' : 'Add assignment';
+  $('eTitle').textContent = e ? 'Edit task' : 'Add task';
   $('eDate').value = e ? e.date : (date || ymd(new Date()));
   $('eUntil').value = ''; $('untilWrap').hidden = $('skipWrap').hidden = !!e;
   $('ePerson').value = e ? e.person_id : (fil.person || people[0].id);
   $('eClient').value = e ? e.client_id : (fil.client || clients[0].id);
+  $('eName').value = e?.title || ''; $('eYt').value = e?.youtube_url || '';
+  const pl = e ? (e.platforms || []) : ['facebook','snapchat','tiktok'];
+  $('ePlats').querySelectorAll('input').forEach(i => i.checked = pl.includes(i.value));
+  $('ePub').innerHTML = ''; renderPub(e?.published || {});
+  subs = (e?.subtasks || []).map(x => ({ ...x })); renderSubs();
   setStage(e?.status || 'assigned');
   $('eNote').value = e?.note || ''; $('eDel').hidden = !e; $('eErr').hidden = true;
   $('dEntry').showModal();
 }
 $('fEntry').addEventListener('submit', async ev => {
   ev.preventDefault(); $('eErr').hidden = true;
-  const body = { person_id: $('ePerson').value, client_id: $('eClient').value, note: $('eNote').value.trim() || null, status: curStage };
+  const platforms = platsChecked(), published = {};
+  let bad = false;
+  $('ePub').querySelectorAll('input').forEach(i => { if (i.value.trim()){ const u = fixUrl(i.value); if (u) published[i.dataset.p] = u; else bad = true; } });
+  const yt = $('eYt').value.trim() ? fixUrl($('eYt').value) : null; if ($('eYt').value.trim() && !yt) bad = true;
+  const subtasks = subs.map(x => { const u = x.url?.trim() ? fixUrl(x.url) : null; if (x.url?.trim() && !u) bad = true;
+    return { title: (x.title || '').trim().slice(0, 100), status: x.status || 'assigned', url: u }; });
+  if (bad) return showErr('eErr', 'One of the links doesn’t look right. Links should start with https://');
+  const body = { person_id: $('ePerson').value, client_id: $('eClient').value, title: $('eName').value.trim() || null, youtube_url: yt,
+    platforms, published, subtasks, note: $('eNote').value.trim() || null, status: curStage };
   let rows = [];
-  if (editing) rows = null;
-  else {
+  if (!editing){
     const from = parse($('eDate').value), to = $('eUntil').value ? parse($('eUntil').value) : from;
     if (to < from) return showErr('eErr', '“Until” must be on or after the start date.');
     for (let d = new Date(from); d <= to && rows.length < 62; d.setDate(d.getDate()+1)){
@@ -149,10 +223,10 @@ $('fEntry').addEventListener('submit', async ev => {
     ? await sb.from('entries').update({ ...body, date: $('eDate').value }).eq('id', editing.id)
     : await sb.from('entries').insert(rows);
   $('eSave').disabled = false;
-  if (error) return showErr('eErr', 'Couldn’t save. Please try again.');
+  if (error) return showErr('eErr', /column/i.test(error.message || '') ? 'The database needs the latest update. Run the newest SQL update in Supabase, then try again.' : 'Couldn’t save. Please try again.');
   $('dEntry').close(); loadMonth();
 });
-$('eDel').onclick = () => confirmDo('Delete this assignment?', `${pName(editing.person_id)} with ${client(editing.client_id).name} on ${editing.date}.`,
+$('eDel').onclick = () => confirmDo('Delete this task?', `${label(editing)} (${pName(editing.person_id)}) on ${editing.date}.`,
   async () => { await sb.from('entries').delete().eq('id', editing.id); $('dEntry').close(); loadMonth(); });
 
 // ---------- confirm ----------
@@ -177,8 +251,8 @@ $('dManage').addEventListener('change', async ev => {
 });
 $('dManage').addEventListener('click', async ev => {
   const d = ev.target.dataset;
-  if (d.delp) confirmDo('Remove team member?', `${pName(d.delp)} and all their assignments will be removed.`, async () => { await sb.from('people').delete().eq('id', d.delp); await loadLists(); loadMonth(); });
-  if (d.delc) confirmDo('Remove client?', `${client(d.delc).name} and all their assignments will be removed, and their link will stop working.`, async () => { await sb.from('clients').delete().eq('id', d.delc); await loadLists(); loadMonth(); });
+  if (d.delp) confirmDo('Remove team member?', `${pName(d.delp)} and all their tasks will be removed.`, async () => { await sb.from('people').delete().eq('id', d.delp); await loadLists(); loadMonth(); });
+  if (d.delc) confirmDo('Remove client?', `${client(d.delc).name} and all their tasks will be removed, and their link will stop working.`, async () => { await sb.from('clients').delete().eq('id', d.delc); await loadLists(); loadMonth(); });
   if (d.copy){
     const url = linkFor(client(d.copy));
     try { await navigator.clipboard.writeText(url); ev.target.textContent = 'Copied!'; setTimeout(() => ev.target.textContent = 'Copy link', 1500); }
@@ -198,23 +272,26 @@ $('addPerson').onclick = () => addItem('people'); $('addClient').onclick = () =>
 $('newPerson').onkeydown = e => { if (e.key === 'Enter') addItem('people'); };
 $('newClient').onkeydown = e => { if (e.key === 'Enter') addItem('clients'); };
 
-// ---------- grid interaction ----------
-async function advance(e, btn){
-  const next = STAGES[(stageIdx(e.status) + 1) % STAGES.length][0], prev = e.status;
-  e.status = next; render();
-  const { error } = await sb.from('entries').update({ status: next }).eq('id', e.id);
-  if (error){ e.status = prev; render(); status('Couldn’t update the status'); }
+// ---------- interaction ----------
+async function advance(e, subIdx){
+  const nextOf = st => STAGES[(stageIdx(st) + 1) % STAGES.length][0];
+  const patch = subIdx == null ? { status: nextOf(e.status) } : { subtasks: (e.subtasks || []).map((x, i) => i === subIdx ? { ...x, status: nextOf(x.status) } : x) };
+  const prev = { status: e.status, subtasks: e.subtasks };
+  Object.assign(e, patch); render();
+  const { error } = await sb.from('entries').update(patch).eq('id', e.id);
+  if (error){ Object.assign(e, prev); render(); status('Couldn’t update the status'); }
 }
-function onCal(ev){
-  if (mode !== 'team') return;
-  const nx = ev.target.closest('[data-next]');
-  if (nx){ ev.stopPropagation(); const e = entries.find(x => x.id === nx.closest('.chip').dataset.id); if (e) advance(e); return; }
-  const chipEl = ev.target.closest('.chip'), dayEl = ev.target.closest('[data-date]');
-  if (chipEl){ const e = entries.find(x => x.id === chipEl.dataset.id); if (e) openEntry(e); return; }
-  if (dayEl) openEntry(null, dayEl.dataset.date);
-}
-$('grid').addEventListener('click', onCal); $('list').addEventListener('click', onCal);
-document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList?.contains('chip')){ ev.preventDefault(); ev.target.click(); } });
+$('grid').addEventListener('click', ev => { const d = ev.target.closest('[data-date]'); if (d) openDay(d.dataset.date); });
+$('cols').addEventListener('click', ev => { const b = ev.target.closest('[data-open]'); if (!b) return;
+  const e = entries.find(x => x.id === b.dataset.open); if (!e) return;
+  if (mode === 'team') openEntry(e); else openDay(e.date); });
+$('dList').addEventListener('click', ev => {
+  const t = ev.target.closest('.task'); if (!t || mode !== 'team') return;
+  const e = entries.find(x => x.id === t.dataset.id); if (!e) return;
+  if (ev.target.closest('[data-edit]')){ $('dDay').close(); openEntry(e); return; }
+  if (ev.target.closest('[data-next]')) return advance(e);
+  const s = ev.target.closest('[data-nextsub]'); if (s) return advance(e, +s.dataset.nextsub);
+});
 const move = n => { view = new Date(view.getFullYear(), view.getMonth() + n, 1); render(); loadMonth(); };
 $('prev').onclick = () => move(-1); $('next').onclick = () => move(1);
 $('today').onclick = () => { view = new Date(new Date().getFullYear(), new Date().getMonth(), 1); render(); loadMonth(); };
@@ -259,14 +336,14 @@ async function startTeam(session){
     return show('msg');
   }
   $('fClient').hidden = $('addBtn').hidden = $('manageBtn').hidden = $('sum').hidden = false;
-  $('hint').textContent = 'Click a day to add an assignment, or click an assignment to change it. Click the status bar on an assignment to move it to the next stage. Send clients their own view-only link from “Team & clients”.';
+  $('hint').textContent = 'Click a day to see its tasks in detail. Click a task in the team columns to edit it. In the day view, click a status bar to move it to the next stage.';
   show('app'); await loadLists(); loadMonth();
 }
 
 if (isClient){
   $('eyebrow').textContent = 'Your schedule with Clipscale';
   $('who').textContent = 'View only';
-  $('hint').textContent = 'This is your private calendar link. It updates whenever our team changes the schedule.';
+  $('hint').textContent = 'This is your private calendar link. Click a day to see the details. It updates whenever our team changes the schedule.';
   show('app'); loadMonth();
 } else {
   sb.auth.getSession().then(({ data }) => data.session ? startTeam(data.session) : show('login'));

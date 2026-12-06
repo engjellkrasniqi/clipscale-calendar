@@ -42,14 +42,21 @@
     <select id="fClient" aria-label="Filter by client" hidden><option value="">All clients</option></select>
     <select id="fPerson" aria-label="Filter by team member"><option value="">Everyone</option></select>
     <select id="fStatus" aria-label="Filter by status"><option value="">All stages</option><option value="assigned">Assigned</option><option value="ongoing">Ongoing</option><option value="ready">Ready to publish</option></select>
-    <button class="btn pri" id="addBtn" hidden>+ Add assignment</button>
+    <button class="btn pri" id="addBtn" hidden>+ Add task</button>
     <button class="btn" id="manageBtn" hidden>Team &amp; clients</button>
     <span class="status" id="status">Loading…</span>
   </div>
   <p class="note" id="hint"></p>
-  <div class="grid" id="grid" aria-label="Month calendar"></div>
-  <div class="list" id="list"></div>
-  <div class="legend" id="legend"></div>
+  <div class="layout">
+    <section class="calwrap">
+      <div class="grid" id="grid" aria-label="Month calendar"></div>
+      <div class="legend" id="legend"></div>
+    </section>
+    <aside class="board">
+      <div class="eyebrow">By team member</div>
+      <div class="cols" id="cols"></div>
+    </aside>
+  </div>
   <section class="sum" id="sum" hidden><div class="eyebrow">Overview</div><h2 id="sumTitle">Who works with whom</h2>
     <div class="scroll"><table id="matrix"></table></div></section>
 </main>
@@ -59,7 +66,8 @@
 <footer><img src="wordmark.png" alt="Clipscale Studio"></footer>
 
 <dialog id="dEntry"><form class="dlg" id="fEntry">
-  <h3 id="eTitle">Add assignment</h3>
+  <h3 id="eTitle">Add task</h3>
+  <label>Video title<input type="text" id="eName" maxlength="150" placeholder="e.g. My trip to Tokyo (long video)"></label>
   <div class="row">
     <label>Date<input type="date" id="eDate" required></label>
     <label id="untilWrap">Until (optional)<input type="date" id="eUntil"></label>
@@ -74,7 +82,16 @@
     <button type="button" data-stage="ongoing"><span>✓</span>Ongoing</button>
     <button type="button" data-stage="ready"><span>✓</span>Ready to publish</button>
   </div></div>
-  <label>Note (optional)<input type="text" id="eNote" maxlength="120" placeholder="e.g. Editing 3 shorts, 9:00–17:00"></label>
+  <label>Original YouTube link<input type="text" inputmode="url" id="eYt" maxlength="500" placeholder="https://youtube.com/watch?v=…"></label>
+  <div class="lbl">Post on<div class="plats" id="ePlats">
+    <label class="pl pl-facebook"><input type="checkbox" value="facebook">Facebook</label>
+    <label class="pl pl-snapchat"><input type="checkbox" value="snapchat">Snapchat</label>
+    <label class="pl pl-tiktok"><input type="checkbox" value="tiktok">TikTok</label>
+  </div></div>
+  <div id="ePub"></div>
+  <div class="lbl">Shorts from this video (up to 2)<div id="eSubs"></div>
+    <button type="button" class="btn sm" id="eAddSub">+ Add short</button></div>
+  <label>Note (optional)<input type="text" id="eNote" maxlength="120" placeholder="e.g. Deadline Friday 17:00"></label>
   <p class="err" id="eErr" hidden></p>
   <div class="acts">
     <button type="button" class="btn danger" id="eDel" hidden>Delete</button>
@@ -82,6 +99,12 @@
     <button class="btn pri" id="eSave">Save</button>
   </div>
 </form></dialog>
+
+<dialog id="dDay"><div class="dlg">
+  <div class="dayhead"><h3 id="dTitle">Day</h3><button class="btn ico" data-close aria-label="Close">×</button></div>
+  <div id="dList"></div>
+  <div class="acts"><button class="btn pri" id="dAdd" hidden>+ Add task on this day</button></div>
+</div></dialog>
 
 <dialog id="dManage"><div class="dlg">
   <h3>Team &amp; clients</h3>
