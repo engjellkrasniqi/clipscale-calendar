@@ -50,6 +50,7 @@
   <div class="layout">
     <section class="calwrap">
       <div class="grid" id="grid" aria-label="Month calendar"></div>
+      <p class="postsum" id="postSum"></p>
       <div class="legend" id="legend"></div>
     </section>
     <aside class="board">
@@ -82,6 +83,7 @@
     <button type="button" data-stage="ongoing"><span>✓</span>Ongoing</button>
     <button type="button" data-stage="ready"><span>✓</span>Ready to publish</button>
   </div></div>
+  <label>Planned post date &amp; time<input type="datetime-local" id="ePostAt"></label>
   <label>Original YouTube link<input type="text" inputmode="url" id="eYt" maxlength="500" placeholder="https://youtube.com/watch?v=…"></label>
   <div class="lbl">Post on<div class="plats" id="ePlats">
     <label class="pl pl-facebook"><input type="checkbox" value="facebook">Facebook</label>

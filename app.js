@@ -56,7 +56,8 @@ async function loadMonth(){
     entries = data.entries.map(e => ({ ...e, person_id: e.person, client_id: 'me' }));
     clients = [{ id: 'me', name: clientInfo.name, color: clientInfo.color }];
   } else {
-    const { data, error } = await sb.from('entries').select('*').gte('date', from).lte('date', to);
+    const days = []; for (let d = parse(from); ymd(d) <= to; d.setDate(d.getDate()+1)) days.push(ymd(d));
+    const { data, error } = await sb.from('entries').select('*').or(`and(date.gte.${from},date.lte.${to}),publish_days.ov.{${days.join(',')}}`);
     if (error){ status('Couldn’t load the calendar'); return; }
     entries = data;
   }
@@ -74,6 +75,12 @@ const PLATS = [['facebook','Facebook','FB'],['snapchat','Snapchat','Snap'],['tik
 const safeUrl = u => /^https?:\/\/[^\s"'<>]+$/i.test(u || '') ? u : '';
 const shown = () => entries.filter(e => (!fil.client || e.client_id === fil.client) && (!fil.person || e.person_id === fil.person) && (!fil.status || (e.status || 'assigned') === fil.status));
 const label = e => e.title || client(e.client_id).name;
+const hm = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+const toLocalInput = iso => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : ymd(d) + 'T' + hm(iso); };
+const fromLocalInput = v => { if (!v) return null; const d = new Date(v); return isNaN(d) ? null : d.toISOString(); };
+// Every planned post of a task: the main video plus each short that has a time
+const posts = e => [ ...(e.publish_at ? [{ e, i: null, at: e.publish_at, name: label(e), st: e.status }] : []),
+  ...(e.subtasks || []).map((x, i) => x.publish_at ? { e, i, at: x.publish_at, name: x.title || 'Short ' + (i+1), st: x.status } : null).filter(Boolean) ];
 const fmtDay = s => { const d = parse(s); return DOW[(d.getDay()+6)%7] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0,3); };
 
 function steps(st, attr){
@@ -94,9 +101,10 @@ function card(e){
     <div class="thead"><div><strong>${esc(label(e))}</strong><small>${esc(e.title ? c.name + ' · ' : '')}${esc(pName(e.person_id))}</small></div>
       ${team ? '<button type="button" class="btn sm" data-edit>Edit</button>' : ''}</div>
     ${steps(e.status, 'data-next')}
+    ${e.publish_at ? `<small class="post">↑ Planned post: ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
     <div class="plrow">${platBadges(e, true)}${yt ? `<a class="pb yt" href="${esc(yt)}" target="_blank" rel="noopener">▶ YouTube original ↗</a>` : ''}</div>
     ${subs.length ? `<div class="subs"><small class="cap">Shorts</small>${subs.map((x, i) => { const u = safeUrl(x.url);
-      return `<div class="sub"><span>${esc(x.title || 'Short ' + (i+1))}</span>${steps(x.status, 'data-nextsub="' + i + '"')}${u ? `<a class="pb" href="${esc(u)}" target="_blank" rel="noopener">Posted ↗</a>` : ''}</div>`; }).join('')}</div>` : ''}
+      return `<div class="sub"><span>${esc(x.title || 'Short ' + (i+1))}${x.publish_at ? `<small class="post"> · ↑ ${esc(fmtDay(ymd(new Date(x.publish_at))))}, ${hm(x.publish_at)}</small>` : ''}</span>${steps(x.status, 'data-nextsub="' + i + '"')}${u ? `<a class="pb" href="${esc(u)}" target="_blank" rel="noopener">Posted ↗</a>` : ''}</div>`; }).join('')}</div>` : ''}
     ${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}
   </article>`;
 }
@@ -104,7 +112,7 @@ function card(e){
 function mini(e){
   const c = client(e.client_id), subs = e.subtasks || [];
   return `<button type="button" class="mini" style="--c:${safeColor(c.color)}" data-open="${esc(e.id)}">
-    <small>${esc(fmtDay(e.date))}${e.title ? ' · ' + esc(c.name) : ''}</small><strong>${esc(label(e))}</strong>
+    <small>${esc(fmtDay(e.date))}${e.title ? ' · ' + esc(c.name) : ''}</small><strong>${esc(label(e))}</strong>${e.publish_at ? `<small class="post">↑ Posts ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
     <span class="mrow2"><span class="ms s-${esc(e.status || 'assigned')}">${STAGES[stageIdx(e.status)][2]}</span>${(e.platforms || []).map(p => `<span class="dotp pl-${p}" title="${p}"></span>`).join('')}${subs.length ? `<span class="sc">+${subs.length} short${subs.length > 1 ? 's' : ''}</span>` : ''}</span>
   </button>`;
 }
@@ -116,14 +124,19 @@ function render(){
   const weeks = Math.ceil((off + dim) / 7), todayS = ymd(new Date()), list = shown();
   const byDay = {};
   for (const e of list) (byDay[e.date] ||= []).push(e);
+  const postDay = {};
+  for (const e of list) for (const p of posts(e)) (postDay[ymd(new Date(p.at))] ||= []).push(p);
   let h = DOW.map(d => `<div class="dow">${d}</div>`).join('');
   for (let i = 0; i < weeks*7; i++){
     const d = new Date(y, m, 1 - off + i), s = ymd(d), l = byDay[s] || [];
-    const cls = ['day', d.getMonth() !== m && 'out', (i%7) > 4 && 'we', s === todayS && 'today', l.length && 'has'].filter(Boolean).join(' ');
+    const pc = (postDay[s] || []).length, future = s >= todayS && d.getMonth() === m;
+    const cls = ['day', d.getMonth() !== m && 'out', (i%7) > 4 && 'we', s === todayS && 'today', l.length && 'has', pc && 'posting', !pc && future && 'nopost'].filter(Boolean).join(' ');
     const dots = l.slice(0, 8).map(e => `<span class="dot s-${esc(e.status || 'assigned')}" style="--c:${safeColor(client(e.client_id).color)}"></span>`).join('') + (l.length > 8 ? `<span class="more">+${l.length - 8}</span>` : '');
-    h += `<button type="button" class="${cls}" data-date="${s}" aria-label="${esc(fmtDay(s))}: ${l.length} task${l.length === 1 ? '' : 's'}"><span class="dn"><i>${d.getDate()}</i>${l.length ? `<b>${l.length}</b>` : ''}</span><span class="dots">${dots}</span></button>`;
+    h += `<button type="button" class="${cls}" data-date="${s}" aria-label="${esc(fmtDay(s))}: ${l.length} task${l.length === 1 ? '' : 's'}, ${pc} planned post${pc === 1 ? '' : 's'}"><span class="dn"><i>${d.getDate()}</i>${l.length ? `<b>${l.length}</b>` : ''}</span><span class="dots">${dots}</span>${pc ? `<span class="pc">↑ ${pc} post${pc > 1 ? 's' : ''}</span>` : future ? '<span class="pc none2">No posts</span>' : ''}</button>`;
   }
   $('grid').innerHTML = h;
+  let pdays = 0, left = 0; for (let k = 1; k <= dim; k++){ const s = ymd(new Date(y, m, k)); if (postDay[s]?.length) pdays++; else if (s >= todayS) left++; }
+  $('postSum').innerHTML = `<b>${pdays}</b> of ${dim} days have a planned post this month.` + (left ? ` <span>${left} upcoming day${left > 1 ? 's have' : ' has'} nothing to post yet.</span>` : '');
   const pre = `${y}-${String(m+1).padStart(2,'0')}`;
   const month = list.filter(e => e.date.startsWith(pre)).sort((a,b) => a.date.localeCompare(b.date));
   const cols = (fil.person ? people.filter(p => p.id === fil.person) : people);
@@ -132,7 +145,7 @@ function render(){
     : '<p class="none">No tasks this month yet.</p>';
   const used = new Set(entries.map(e => e.client_id));
   $('legend').innerHTML = (team ? clients.filter(c => used.has(c.id)).map(c => `<span><i style="--c:${safeColor(c.color)}"></i>${esc(c.name)}</span>`).join('') : '') +
-    '<span class="lg"><span class="dot s-assigned" style="--c:#888"></span>Assigned</span><span class="lg"><span class="dot s-ongoing" style="--c:#888"></span>Ongoing</span><span class="lg"><span class="dot s-ready" style="--c:#888"></span>Ready</span>';
+    '<span class="lg"><span class="dot s-assigned" style="--c:#888"></span>Assigned</span><span class="lg"><span class="dot s-ongoing" style="--c:#888"></span>Ongoing</span><span class="lg"><span class="dot s-ready" style="--c:#888"></span>Ready</span><span class="lg"><span class="pc">↑ 2 posts</span>planned posts</span>';
   if (team) renderMatrix(pre);
   if ($('dDay').open) renderDay();
 }
@@ -152,12 +165,25 @@ function fillSelects(){
 
 // ---------- day view ----------
 let dayOpen = null;
-function openDay(s){ dayOpen = s; renderDay(); $('dAdd').hidden = mode !== 'team'; if (!$('dDay').open) $('dDay').showModal(); }
+function openDay(s){ dayOpen = s; renderDay(); $('dAdd').hidden = mode !== 'team'; if (!$('dDay').open) $('dDay').showModal(); scrollTl(); }
 function renderDay(){
-  const d = parse(dayOpen), l = shown().filter(e => e.date === dayOpen).sort((a,b) => pName(a.person_id).localeCompare(pName(b.person_id)));
+  const d = parse(dayOpen), all = shown(), l = all.filter(e => e.date === dayOpen).sort((a,b) => pName(a.person_id).localeCompare(pName(b.person_id)));
+  const ps = all.flatMap(posts).filter(p => ymd(new Date(p.at)) === dayOpen).sort((a,b) => new Date(a.at) - new Date(b.at));
   $('dTitle').textContent = DOW[(d.getDay()+6)%7] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
-  $('dList').innerHTML = l.length ? l.map(card).join('') : '<p class="none">Nothing scheduled on this day.</p>';
+  const team = mode === 'team';
+  const item = p => { const c = client(p.e.client_id);
+    return `<${team ? 'button type="button"' : 'div'} class="tl-item" style="--c:${safeColor(c.color)}" data-open="${esc(p.e.id)}">
+      <b>${hm(p.at)}</b><span><strong>${p.i != null ? 'Short: ' : ''}${esc(p.name)}</strong><small>${esc(c.name)} · ${esc(pName(p.e.person_id))}</small></span>
+      <span class="ms s-${esc(p.st || 'assigned')}">${STAGES[stageIdx(p.st)][2]}</span>${platBadges(p.e, false)}</${team ? 'button' : 'div'}>`; };
+  let tl = '';
+  for (let hr = 0; hr < 24; hr++){
+    const inHr = ps.filter(p => new Date(p.at).getHours() === hr);
+    tl += `<div class="tl-row${inHr.length ? ' busy' : ''}"><span class="tl-h">${String(hr).padStart(2,'0')}:00</span><div class="tl-c">${inHr.map(item).join('')}</div></div>`;
+  }
+  $('dList').innerHTML = `<section class="dsec"><div class="cap">Work assigned today (${l.length})</div>${l.length ? l.map(card).join('') : '<p class="none">No tasks assigned on this day.</p>'}</section>
+    <section class="dsec"><div class="cap">Planned posts, 24 hours (${ps.length})</div>${ps.length ? '' : '<p class="none">Nothing planned to post on this day.</p>'}<div class="tl">${tl}</div></section>`;
 }
+function scrollTl(){ const first = $('dList').querySelector('.tl-row.busy'); if (first){ const tlEl = first.parentElement; tlEl.scrollTop = first.offsetTop - 8; } }
 $('dAdd').onclick = () => { $('dDay').close(); openEntry(null, dayOpen); };
 
 // ---------- task dialog (team only) ----------
@@ -173,6 +199,7 @@ function renderSubs(){
     <div class="mrow"><input type="text" data-f="title" maxlength="100" value="${esc(x.title || '')}" placeholder="Short ${i+1} title" aria-label="Short ${i+1} title">
       <select data-f="status" aria-label="Short ${i+1} status">${STAGES.map(st => `<option value="${st[0]}" ${x.status === st[0] ? 'selected' : ''}>${st[1]}</option>`).join('')}</select>
       <button type="button" class="btn ico danger" data-rm aria-label="Remove short ${i+1}">×</button></div>
+    <label class="inl">Planned post<input type="datetime-local" data-f="publish_at" value="${esc(x.publish_at || '')}" aria-label="Short ${i+1} planned post date and time"></label>
     <input type="text" inputmode="url" data-f="url" maxlength="500" value="${esc(x.url || '')}" placeholder="Posted link (once published)" aria-label="Short ${i+1} posted link"></div>`).join('');
   $('eAddSub').hidden = subs.length >= 2;
 }
@@ -193,7 +220,8 @@ function openEntry(e, date){
   const pl = e ? (e.platforms || []) : ['facebook','snapchat','tiktok'];
   $('ePlats').querySelectorAll('input').forEach(i => i.checked = pl.includes(i.value));
   $('ePub').innerHTML = ''; renderPub(e?.published || {});
-  subs = (e?.subtasks || []).map(x => ({ ...x })); renderSubs();
+  subs = (e?.subtasks || []).map(x => ({ ...x, publish_at: toLocalInput(x.publish_at) })); renderSubs();
+  $('ePostAt').value = toLocalInput(e?.publish_at);
   setStage(e?.status || 'assigned');
   $('eNote').value = e?.note || ''; $('eDel').hidden = !e; $('eErr').hidden = true;
   $('dEntry').showModal();
@@ -205,10 +233,12 @@ $('fEntry').addEventListener('submit', async ev => {
   $('ePub').querySelectorAll('input').forEach(i => { if (i.value.trim()){ const u = fixUrl(i.value); if (u) published[i.dataset.p] = u; else bad = true; } });
   const yt = $('eYt').value.trim() ? fixUrl($('eYt').value) : null; if ($('eYt').value.trim() && !yt) bad = true;
   const subtasks = subs.map(x => { const u = x.url?.trim() ? fixUrl(x.url) : null; if (x.url?.trim() && !u) bad = true;
-    return { title: (x.title || '').trim().slice(0, 100), status: x.status || 'assigned', url: u }; });
+    return { title: (x.title || '').trim().slice(0, 100), status: x.status || 'assigned', url: u, publish_at: fromLocalInput(x.publish_at) }; });
+  const publish_at = fromLocalInput($('ePostAt').value);
+  const publish_days = [...new Set([publish_at, ...subtasks.map(x => x.publish_at)].filter(Boolean).map(t => ymd(new Date(t))))];
   if (bad) return showErr('eErr', 'One of the links doesn’t look right. Links should start with https://');
   const body = { person_id: $('ePerson').value, client_id: $('eClient').value, title: $('eName').value.trim() || null, youtube_url: yt,
-    platforms, published, subtasks, note: $('eNote').value.trim() || null, status: curStage };
+    platforms, published, subtasks, publish_at, publish_days, note: $('eNote').value.trim() || null, status: curStage };
   let rows = [];
   if (!editing){
     const from = parse($('eDate').value), to = $('eUntil').value ? parse($('eUntil').value) : from;
@@ -286,6 +316,8 @@ $('cols').addEventListener('click', ev => { const b = ev.target.closest('[data-o
   const e = entries.find(x => x.id === b.dataset.open); if (!e) return;
   if (mode === 'team') openEntry(e); else openDay(e.date); });
 $('dList').addEventListener('click', ev => {
+  const o = ev.target.closest('.tl-item[data-open]');
+  if (o){ if (mode === 'team'){ const e = entries.find(x => x.id === o.dataset.open); if (e){ $('dDay').close(); openEntry(e); } } return; }
   const t = ev.target.closest('.task'); if (!t || mode !== 'team') return;
   const e = entries.find(x => x.id === t.dataset.id); if (!e) return;
   if (ev.target.closest('[data-edit]')){ $('dDay').close(); openEntry(e); return; }
@@ -336,7 +368,7 @@ async function startTeam(session){
     return show('msg');
   }
   $('fClient').hidden = $('addBtn').hidden = $('manageBtn').hidden = $('sum').hidden = false;
-  $('hint').textContent = 'Click a day to see its tasks in detail. Click a task in the team columns to edit it. In the day view, click a status bar to move it to the next stage.';
+  $('hint').textContent = 'Days marked ↑ have a planned post. Click a day to see its tasks and a 24-hour plan of its posts. Click a task in the team columns to edit it. In the day view, click a status bar to move it to the next stage.';
   show('app'); await loadLists(); loadMonth();
 }
 

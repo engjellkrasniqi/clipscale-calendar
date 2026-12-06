@@ -144,3 +144,25 @@ a.pb:hover{background:color-mix(in srgb,var(--pc,#fff) 22%,transparent)}
 .sub{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}.sub>span{flex:1 1 140px}
 .sub .steps{width:auto;margin:0}
 .tnote{margin:0;font-size:13.5px;color:var(--mute)}
+
+/* planned posts */
+.pc{font-size:11px;font-weight:700;color:var(--accent);background:rgba(255,90,31,.12);border-radius:99px;padding:1px 7px;align-self:flex-start;margin-top:auto;white-space:nowrap}
+.pc.none2{color:rgba(255,255,255,.28);background:none;font-weight:600;padding:0}
+.day.posting{box-shadow:inset 0 -3px 0 var(--accent)}
+.legend .pc{margin:0}
+.postsum{margin:14px 0 0;font-size:14px;color:var(--mute)}.postsum b{color:var(--accent)}.postsum span{color:var(--ink)}
+small.post{display:block;color:var(--accent)!important;font-size:12px;font-weight:600}
+.sub small.post{display:inline}
+input[type=datetime-local]{min-height:44px;font-size:16px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color-scheme:dark}
+.inl{flex-direction:row;align-items:center;gap:8px}.inl input{flex:1}
+.dsec{display:flex;flex-direction:column;gap:10px}.dsec+.dsec{margin-top:10px}
+.tl{border:1px solid var(--line);border-radius:10px;max-height:420px;overflow-y:auto;position:relative}
+.tl-row{display:grid;grid-template-columns:56px 1fr;min-height:34px;border-bottom:1px solid var(--line)}
+.tl-row:last-child{border-bottom:0}.tl-row.busy{background:rgba(255,90,31,.05)}
+.tl-h{font-size:12px;color:var(--mute);padding:8px 0 0 10px;font-variant-numeric:tabular-nums}
+.tl-c{display:flex;flex-direction:column;gap:6px;padding:5px 8px 5px 0}
+.tl-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap;text-align:start;border:0;border-inline-start:3px solid var(--c);border-radius:6px;padding:7px 10px;background:color-mix(in srgb,var(--c) 14%,#111);font:inherit;color:inherit}
+button.tl-item{cursor:pointer}button.tl-item:hover{background:color-mix(in srgb,var(--c) 22%,#111)}
+.tl-item>b{font-size:13px;font-variant-numeric:tabular-nums}
+.tl-item>span:nth-child(2){flex:1 1 150px}.tl-item strong{display:block;font-size:14px}.tl-item small{color:var(--mute);font-size:12px}
+@media(max-width:700px){.pc{font-size:10px;padding:0 4px}.pc.none2{display:none}}
