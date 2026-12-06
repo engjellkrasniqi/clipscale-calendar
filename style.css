@@ -68,3 +68,17 @@ label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;
 .sw{width:44px;height:44px;padding:0 4px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .err{color:#ff6b5a;font-size:14px;margin:0}
 @media(max-width:700px){.grid{display:none}.list{display:block}.legend{display:none}.who small{display:none}main{padding-top:28px}}
+
+/* status checklist */
+.steps{display:flex;align-items:center;gap:3px;margin-top:5px;padding:0;border:0;background:none;width:100%;font:inherit;text-align:start;color:var(--mute)}
+button.steps{cursor:pointer}button.steps:hover em{color:var(--ink)}
+.steps i{flex:none;width:14px;height:4px;border-radius:2px;background:rgba(255,255,255,.15)}
+.steps em{font-style:normal;font-size:11px;font-weight:600;margin-inline-start:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s-assigned i.on{background:#9ca3af}.s-ongoing i.on{background:#f59e0b}.s-ongoing em{color:#fbbf24}
+.s-ready i.on{background:#22c55e}.s-ready em{color:#4ade80}
+.lbl{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--mute)}
+.stages{display:flex;gap:6px;flex-wrap:wrap}
+.stages button{flex:1 1 120px;min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;font-weight:600;font-size:14px;color:var(--mute)}
+.stages button span{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1.5px solid currentColor;font-size:11px;color:transparent}
+.stages button.on{color:var(--ink);border-color:rgba(255,90,31,.5);background:rgba(255,90,31,.12)}
+.stages button.on span{background:var(--accent);border-color:var(--accent);color:#fff}

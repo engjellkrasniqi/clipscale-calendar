@@ -2,6 +2,8 @@
 const COLORS = ['#3b82f6','#22c55e','#a855f7','#eab308','#ec4899','#14b8a6','#f43f5e','#38bdf8'];
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const STAGES = [['assigned','Assigned','Assigned'],['ongoing','Ongoing','Ongoing'],['ready','Ready to publish','Ready']];
+const stageIdx = s => Math.max(0, STAGES.findIndex(x => x[0] === s));
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
@@ -26,7 +28,7 @@ const isClient = !!token && /^[0-9a-f-]{36}$/i.test(token);
 let mode = isClient ? 'client' : 'team';
 let people = [], clients = [], entries = [], clientInfo = null;
 const now = new Date(); let view = new Date(now.getFullYear(), now.getMonth(), 1);
-const fil = { client: '', person: '' };
+const fil = { client: '', person: '', status: '' };
 const pName = id => people.find(p => p.id === id)?.name || 'Unknown';
 const client = id => clients.find(c => c.id === id) || { name: 'Unknown client', color: '#888888' };
 
@@ -73,14 +75,16 @@ function render(){
   $('title').innerHTML = esc(MONTHS[m]) + ' <span class="gt">' + y + '</span>';
   const first = new Date(y, m, 1), off = (first.getDay()+6) % 7, dim = new Date(y, m+1, 0).getDate();
   const weeks = Math.ceil((off + dim) / 7), todayS = ymd(new Date());
-  const shown = entries.filter(e => (!fil.client || e.client_id === fil.client) && (!fil.person || e.person_id === fil.person));
+  const shown = entries.filter(e => (!fil.client || e.client_id === fil.client) && (!fil.person || e.person_id === fil.person) && (!fil.status || (e.status || 'assigned') === fil.status));
   const byDay = {};
   for (const e of shown) (byDay[e.date] ||= []).push(e);
   for (const k in byDay) byDay[k].sort((a,b) => pName(a.person_id).localeCompare(pName(b.person_id)));
   const chip = e => { const c = client(e.client_id);
     const top = team ? c.name : pName(e.person_id), sub = team ? pName(e.person_id) + (e.note ? ' · ' + e.note : '') : (e.note || '');
     return `<div class="chip${team ? ' edit' : ''}" style="--c:${safeColor(c.color)}" data-id="${esc(e.id)}" ${team ? 'tabindex="0" role="button"' : ''}>
-      <strong>${esc(top)}</strong>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`; };
+      <strong>${esc(top)}</strong>${sub ? `<small>${esc(sub)}</small>` : ''}${steps(e)}</div>`; };
+  const steps = e => { const n = stageIdx(e.status), lab = STAGES[n][1], short = STAGES[n][2];
+    return `<${team ? 'button type="button" data-next title="Move to the next stage"' : 'div'} class="steps s-${STAGES[n][0]}" aria-label="Status: ${lab}">${STAGES.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}<em>${short}</em></${team ? 'button' : 'div'}>`; };
   let h = DOW.map(d => `<div class="dow">${d}</div>`).join('');
   for (let i = 0; i < weeks*7; i++){
     const d = new Date(y, m, 1 - off + i), s = ymd(d), list = byDay[s] || [];
@@ -123,12 +127,13 @@ function openEntry(e, date){
   $('eUntil').value = ''; $('untilWrap').hidden = $('skipWrap').hidden = !!e;
   $('ePerson').value = e ? e.person_id : (fil.person || people[0].id);
   $('eClient').value = e ? e.client_id : (fil.client || clients[0].id);
+  setStage(e?.status || 'assigned');
   $('eNote').value = e?.note || ''; $('eDel').hidden = !e; $('eErr').hidden = true;
   $('dEntry').showModal();
 }
 $('fEntry').addEventListener('submit', async ev => {
   ev.preventDefault(); $('eErr').hidden = true;
-  const body = { person_id: $('ePerson').value, client_id: $('eClient').value, note: $('eNote').value.trim() || null };
+  const body = { person_id: $('ePerson').value, client_id: $('eClient').value, note: $('eNote').value.trim() || null, status: curStage };
   let rows = [];
   if (editing) rows = null;
   else {
@@ -194,8 +199,16 @@ $('newPerson').onkeydown = e => { if (e.key === 'Enter') addItem('people'); };
 $('newClient').onkeydown = e => { if (e.key === 'Enter') addItem('clients'); };
 
 // ---------- grid interaction ----------
+async function advance(e, btn){
+  const next = STAGES[(stageIdx(e.status) + 1) % STAGES.length][0], prev = e.status;
+  e.status = next; render();
+  const { error } = await sb.from('entries').update({ status: next }).eq('id', e.id);
+  if (error){ e.status = prev; render(); status('Couldn’t update the status'); }
+}
 function onCal(ev){
   if (mode !== 'team') return;
+  const nx = ev.target.closest('[data-next]');
+  if (nx){ ev.stopPropagation(); const e = entries.find(x => x.id === nx.closest('.chip').dataset.id); if (e) advance(e); return; }
   const chipEl = ev.target.closest('.chip'), dayEl = ev.target.closest('[data-date]');
   if (chipEl){ const e = entries.find(x => x.id === chipEl.dataset.id); if (e) openEntry(e); return; }
   if (dayEl) openEntry(null, dayEl.dataset.date);
@@ -207,6 +220,10 @@ $('prev').onclick = () => move(-1); $('next').onclick = () => move(1);
 $('today').onclick = () => { view = new Date(new Date().getFullYear(), new Date().getMonth(), 1); render(); loadMonth(); };
 $('fClient').onchange = e => { fil.client = e.target.value; render(); };
 $('fPerson').onchange = e => { fil.person = e.target.value; render(); };
+$('fStatus').onchange = e => { fil.status = e.target.value; render(); };
+let curStage = 'assigned';
+function setStage(s){ curStage = s; const n = stageIdx(s); $('eStages').querySelectorAll('button').forEach((b, i) => { b.classList.toggle('on', i <= n); b.setAttribute('aria-pressed', i === n); }); }
+$('eStages').onclick = ev => { const b = ev.target.closest('button[data-stage]'); if (b) setStage(b.dataset.stage); };
 $('addBtn').onclick = () => openEntry(null);
 $('manageBtn').onclick = openManage;
 
@@ -215,7 +232,14 @@ $('fLogin').addEventListener('submit', async ev => {
   ev.preventDefault(); $('lBtn').disabled = true;
   const { error } = await sb.auth.signInWithOtp({ email: $('lEmail').value.trim(), options: { emailRedirectTo: location.origin + location.pathname } });
   $('lBtn').disabled = false; $('lMsg').hidden = false;
-  $('lMsg').textContent = error ? 'Couldn’t send the link. Check the email and try again.' : 'Check your inbox and click the link to sign in.';
+  let t = 'Check your inbox and click the link to sign in.';
+  if (error){
+    const m = String(error.message || '');
+    if (error.status === 429 || /rate limit|seconds/i.test(m)) t = 'Too many sign-in emails were sent recently. Please wait a while and try again.';
+    else if (/not authorized/i.test(m)) t = 'The email service isn’t set up for this address yet. Ask the calendar owner to finish the email setup in Supabase.';
+    else t = 'Couldn’t send the link: ' + m;
+  }
+  $('lMsg').textContent = t;
 });
 $('signOut').onclick = async () => { await sb.auth.signOut(); location.reload(); };
 
@@ -223,14 +247,19 @@ let started = false;
 async function startTeam(session){
   if (started) return; started = true;
   $('who').textContent = session.user.email; $('signOut').hidden = false;
-  const { data } = await sb.from('team_members').select('email').limit(1);
+  const { data, error } = await sb.from('team_members').select('email').limit(1);
+  if (error){
+    $('msgTitle').textContent = 'Couldn’t check access';
+    $('msgText').textContent = 'The database said: ' + (error.message || error.code) + '. Send this to whoever set up the calendar.';
+    return show('msg');
+  }
   if (!data?.length){
     $('msgTitle').textContent = 'Not on the team list';
     $('msgText').textContent = `${session.user.email} doesn't have access yet. Ask the calendar owner to add this email.`;
     return show('msg');
   }
   $('fClient').hidden = $('addBtn').hidden = $('manageBtn').hidden = $('sum').hidden = false;
-  $('hint').textContent = 'Click a day to add an assignment, or click an assignment to change it. Send clients their own view-only link from “Team & clients”.';
+  $('hint').textContent = 'Click a day to add an assignment, or click an assignment to change it. Click the status bar on an assignment to move it to the next stage. Send clients their own view-only link from “Team & clients”.';
   show('app'); await loadLists(); loadMonth();
 }
 

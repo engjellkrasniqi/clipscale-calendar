@@ -41,6 +41,7 @@
   <div class="tools">
     <select id="fClient" aria-label="Filter by client" hidden><option value="">All clients</option></select>
     <select id="fPerson" aria-label="Filter by team member"><option value="">Everyone</option></select>
+    <select id="fStatus" aria-label="Filter by status"><option value="">All stages</option><option value="assigned">Assigned</option><option value="ongoing">Ongoing</option><option value="ready">Ready to publish</option></select>
     <button class="btn pri" id="addBtn" hidden>+ Add assignment</button>
     <button class="btn" id="manageBtn" hidden>Team &amp; clients</button>
     <span class="status" id="status">Loading…</span>
@@ -68,6 +69,11 @@
     <label>Team member<select id="ePerson" required></select></label>
     <label>Client<select id="eClient" required></select></label>
   </div>
+  <div class="lbl">Status<div class="stages" id="eStages" role="group" aria-label="Status">
+    <button type="button" data-stage="assigned"><span>✓</span>Assigned</button>
+    <button type="button" data-stage="ongoing"><span>✓</span>Ongoing</button>
+    <button type="button" data-stage="ready"><span>✓</span>Ready to publish</button>
+  </div></div>
   <label>Note (optional)<input type="text" id="eNote" maxlength="120" placeholder="e.g. Editing 3 shorts, 9:00–17:00"></label>
   <p class="err" id="eErr" hidden></p>
   <div class="acts">
