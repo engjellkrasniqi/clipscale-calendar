@@ -3,7 +3,7 @@ const COLORS = ['#3b82f6','#22c55e','#a855f7','#eab308','#ec4899','#14b8a6','#f4
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const STAGES = [['assigned','Assigned','Assigned'],['ongoing','Ongoing','Ongoing'],['ready','Ready to publish','Ready']];
-const WSTAGES = { files: 'Getting files', timeline: 'Fixing the timeline', rough: 'Rough cuts', intro: 'Working on intro', body: 'Working on the body', done: 'Finished' };
+const WSTAGES = { files: 'Getting files', timeline: 'Fixing the timeline', rough: 'Rough cuts', intro: 'Working on intro', body: 'Working on the body', details: 'Adding details', done: 'Finished' };
 const hasYt = e => (e.platforms || []).includes('youtube');
 const isReq = e => e.status === 'requested';
 // finished / in progress / planned, for at-a-glance colouring
