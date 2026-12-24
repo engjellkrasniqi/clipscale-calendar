@@ -31,7 +31,7 @@
 
 <main id="app" hidden>
   <div class="top">
-    <div><div class="eyebrow" id="eyebrow">Team schedule</div><h1 id="title">Month</h1></div>
+    <div><div class="eyebrow" id="eyebrow">Team schedule</div><h1 id="title">Month</h1><div class="platbar" id="platBar" hidden></div></div>
     <div class="nav">
       <button class="btn ico" id="prev" aria-label="Previous month">‹</button>
       <button class="btn" id="today">Today</button>
@@ -92,6 +92,18 @@
     <label class="pl pl-youtube"><input type="checkbox" value="youtube">YouTube</label>
   </div></div>
   <div id="ePub"></div>
+  <div class="ytwork" id="eWork" hidden>
+    <div class="lbl">YouTube work stage<select id="eWStage">
+      <option value="">Not started</option>
+      <option value="files">Getting files</option>
+      <option value="timeline">Fixing the timeline</option>
+      <option value="rough">Rough cuts</option>
+      <option value="intro">Working on intro</option>
+      <option value="body">Working on the body</option>
+      <option value="done">Finished</option>
+    </select></div>
+    <div class="lbl">Done: <output id="eWPctOut">0%</output><input type="range" id="eWPct" min="0" max="100" step="5" value="0" aria-label="Percent done"></div>
+  </div>
   <div class="lbl">Shorts from this video (up to 2)<div id="eSubs"></div>
     <button type="button" class="btn sm" id="eAddSub">+ Add short</button></div>
   <label>Note (optional)<input type="text" id="eNote" maxlength="120" placeholder="e.g. Deadline Friday 17:00"></label>

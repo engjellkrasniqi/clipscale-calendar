@@ -3,6 +3,8 @@ const COLORS = ['#3b82f6','#22c55e','#a855f7','#eab308','#ec4899','#14b8a6','#f4
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const STAGES = [['assigned','Assigned','Assigned'],['ongoing','Ongoing','Ongoing'],['ready','Ready to publish','Ready']];
+const WSTAGES = { files: 'Getting files', timeline: 'Fixing the timeline', rough: 'Rough cuts', intro: 'Working on intro', body: 'Working on the body', done: 'Finished' };
+const hasYt = e => (e.platforms || []).includes('youtube');
 const stageIdx = s => Math.max(0, STAGES.findIndex(x => x[0] === s));
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -51,7 +53,12 @@ async function loadMonth(){
     }
     clientInfo = data.client;
     const only = (clientInfo.platforms || []).map(p => PLATS.find(x => x[0] === p)?.[1]).filter(Boolean);
-    $('eyebrow').textContent = clientInfo.name + ' · schedule with Clipscale' + (only.length ? ' · ' + only.join(', ') : '');
+    $('eyebrow').textContent = clientInfo.name + ' · schedule with Clipscale';
+    const ICON = { youtube: '▶', facebook: 'f', snapchat: '👻', tiktok: '♪' };
+    const ps = clientInfo.platforms?.length ? clientInfo.platforms : null;
+    $('platBar').hidden = false;
+    $('platBar').innerHTML = '<span class="pblabel">' + (ps ? 'Showing' : 'Showing all platforms') + '</span>' +
+      (ps || []).map(p => `<span class="pbig pl-${esc(p)}"><i>${ICON[p] || ''}</i>${esc(PLATS.find(x => x[0] === p)?.[1] || p)}</span>`).join('');
     entries = data.entries.map(e => ({ ...e, person_id: null, client_id: 'me' }));
     clients = [{ id: 'me', name: clientInfo.name, color: clientInfo.color }];
   } else {
@@ -101,6 +108,7 @@ function card(e){
       ${team ? '<button type="button" class="btn sm" data-edit>Edit</button>' : ''}</div>
     ${steps(e.status, 'data-next')}
     ${e.publish_at ? `<small class="post">↑ Planned post: ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
+    ${hasYt(e) && e.work_pct != null ? `<div class="wk"><span>YouTube: ${esc(WSTAGES[e.work_stage] || 'Not started')}</span><span class="wbar"><i style="width:${Math.max(0, Math.min(100, +e.work_pct || 0))}%"></i></span><b>${+e.work_pct || 0}%</b></div>` : ''}
     <div class="plrow">${platBadges(e, true)}${yt ? `<a class="pb yt" href="${esc(yt)}" target="_blank" rel="noopener">▶ YouTube original ↗</a>` : ''}</div>
     ${subs.length ? `<div class="subs"><small class="cap">Shorts</small>${subs.map((x, i) => { const u = safeUrl(x.url);
       return `<div class="sub"><span>${esc(x.title || 'Short ' + (i+1))}${x.publish_at ? `<small class="post"> · ↑ ${esc(fmtDay(ymd(new Date(x.publish_at))))}, ${hm(x.publish_at)}</small>` : ''}</span>${steps(x.status, 'data-nextsub="' + i + '"')}${u ? `<a class="pb" href="${esc(u)}" target="_blank" rel="noopener">Posted ↗</a>` : ''}</div>`; }).join('')}</div>` : ''}
@@ -113,6 +121,7 @@ function mini(e){
   return `<button type="button" class="mini" style="--c:${safeColor(c.color)}" data-open="${esc(e.id)}">
     <small>${esc(fmtDay(e.date))}${e.title ? ' · ' + esc(c.name) : ''}</small><strong>${esc(label(e))}</strong>${e.publish_at ? `<small class="post">↑ Posts ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
     <span class="mrow2"><span class="ms s-${esc(e.status || 'assigned')}">${STAGES[stageIdx(e.status)][2]}</span>${(e.platforms || []).map(p => `<span class="dotp pl-${p}" title="${p}"></span>`).join('')}${subs.length ? `<span class="sc">+${subs.length} short${subs.length > 1 ? 's' : ''}</span>` : ''}</span>
+    ${hasYt(e) && e.work_pct != null ? `<span class="wk sm" title="${esc(WSTAGES[e.work_stage] || 'Not started')}"><span>${esc(WSTAGES[e.work_stage] || 'Not started')}</span><span class="wbar"><i style="width:${Math.max(0, Math.min(100, +e.work_pct || 0))}%"></i></span><b>${+e.work_pct || 0}%</b></span>` : ''}
   </button>`;
 }
 
@@ -205,7 +214,10 @@ function renderSubs(){
 $('eSubs').addEventListener('input', ev => { const w = ev.target.closest('.subed'), f = ev.target.dataset.f; if (w && f) subs[+w.dataset.i][f] = ev.target.value; });
 $('eSubs').addEventListener('click', ev => { if (ev.target.closest('[data-rm]')){ subs.splice(+ev.target.closest('.subed').dataset.i, 1); renderSubs(); } });
 $('eAddSub').onclick = () => { if (subs.length < 2){ subs.push({ title: '', status: 'assigned', url: '' }); renderSubs(); $('eSubs').querySelector('.subed:last-child input').focus(); } };
-$('ePlats').addEventListener('change', () => renderPub());
+const showWork = () => { $('eWork').hidden = !platsChecked().includes('youtube'); };
+$('ePlats').addEventListener('change', () => { renderPub(); showWork(); });
+$('eWPct').oninput = () => { $('eWPctOut').textContent = $('eWPct').value + '%'; };
+$('eWStage').onchange = () => { if ($('eWStage').value === 'done'){ $('eWPct').value = 100; $('eWPct').oninput(); } };
 
 function openEntry(e, date){
   if (!people.length || !clients.length){ openManage(); return showErr('mErr', 'Add at least one team member and one client first.'); }
@@ -219,6 +231,7 @@ function openEntry(e, date){
   const pl = e ? (e.platforms || []) : ['facebook','snapchat','tiktok'];
   $('ePlats').querySelectorAll('input').forEach(i => i.checked = pl.includes(i.value));
   $('ePub').innerHTML = ''; renderPub(e?.published || {});
+  $('eWStage').value = e?.work_stage || ''; $('eWPct').value = e?.work_pct ?? 0; $('eWPct').oninput(); showWork();
   subs = (e?.subtasks || []).map(x => ({ ...x, publish_at: toLocalInput(x.publish_at) })); renderSubs();
   $('ePostAt').value = toLocalInput(e?.publish_at);
   setStage(e?.status || 'assigned');
@@ -237,7 +250,9 @@ $('fEntry').addEventListener('submit', async ev => {
   const publish_days = [...new Set([publish_at, ...subtasks.map(x => x.publish_at)].filter(Boolean).map(t => ymd(new Date(t))))];
   if (bad) return showErr('eErr', 'One of the links doesn’t look right. Links should start with https://');
   const body = { person_id: $('ePerson').value, client_id: $('eClient').value, title: $('eName').value.trim() || null, youtube_url: yt,
-    platforms, published, subtasks, publish_at, publish_days, note: $('eNote').value.trim() || null, status: curStage };
+    platforms, published, subtasks, publish_at, publish_days,
+    work_stage: platforms.includes('youtube') ? ($('eWStage').value || null) : null,
+    work_pct: platforms.includes('youtube') ? +$('eWPct').value : null, note: $('eNote').value.trim() || null, status: curStage };
   let rows = [];
   if (!editing){
     const from = parse($('eDate').value), to = $('eUntil').value ? parse($('eUntil').value) : from;

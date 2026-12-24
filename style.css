@@ -172,3 +172,23 @@ button.tl-item{cursor:pointer}button.tl-item:hover{background:color-mix(in srgb,
 #dShare{width:min(600px,94vw)}
 .slink{padding:8px 0;border-bottom:1px solid var(--line)}.slink>span{flex:1}
 .slink strong{display:block;font-size:14px}.slink small{color:var(--mute);font-size:12px}
+
+/* youtube work progress */
+.ytwork{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid rgba(255,0,0,.3);border-radius:10px;background:rgba(255,0,0,.05)}
+.ytwork select{width:100%}.ytwork output{color:var(--ink)}
+.ytwork input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+.wk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink)}
+.wk>span:first-child{white-space:nowrap}
+.wk .wbar{flex:1;min-width:60px;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.wk .wbar i{display:block;height:100%;background:linear-gradient(90deg,#ff5a1f,#ff0000)}
+.wk b{font-size:12px;font-variant-numeric:tabular-nums}
+.wk.sm{font-size:11px;color:var(--mute);margin-top:2px}.wk.sm>span:first-child{overflow:hidden;text-overflow:ellipsis;max-width:55%}
+
+/* platform badges on client links */
+.platbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}
+.pblabel{font-size:13px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.08em}
+.pbig{display:inline-flex;align-items:center;gap:10px;padding:8px 18px 8px 8px;border-radius:99px;font:800 18px var(--head);letter-spacing:-.01em;color:#fff;background:color-mix(in srgb,var(--pc) 18%,#0d0d0d);border:2px solid var(--pc);box-shadow:0 0 24px -6px var(--pc)}
+.pbig i{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--pc);color:#fff;font-style:normal;font-size:15px;font-weight:900}
+.pbig.pl-youtube i{border-radius:8px;width:40px;height:28px}
+.pbig.pl-snapchat i{color:#000}
+.pbig.pl-tiktok i{background:#000;color:#fff;box-shadow:-2px -2px 0 #25f4ee,2px 2px 0 #fe2c55}
