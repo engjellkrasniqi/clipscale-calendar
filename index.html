@@ -41,8 +41,9 @@
   <div class="tools">
     <select id="fClient" aria-label="Filter by client" hidden><option value="">All clients</option></select>
     <select id="fPerson" aria-label="Filter by team member"><option value="">Everyone</option></select>
-    <select id="fStatus" aria-label="Filter by status"><option value="">All stages</option><option value="assigned">Assigned</option><option value="ongoing">Ongoing</option><option value="ready">Ready to publish</option></select>
+    <select id="fStatus" aria-label="Filter by status"><option value="">All stages</option><option value="requested">Requested</option><option value="assigned">Assigned</option><option value="ongoing">Ongoing</option><option value="ready">Ready to publish</option></select>
     <button class="btn pri" id="addBtn" hidden>+ Add task</button>
+    <button class="btn pri" id="reqBtn" hidden>+ Add a YouTube video</button>
     <button class="btn" id="manageBtn" hidden>Team &amp; clients</button>
     <span class="status" id="status">Loading…</span>
   </div>
@@ -51,6 +52,7 @@
     <section class="calwrap">
       <div class="grid" id="grid" aria-label="Month calendar"></div>
       <p class="postsum" id="postSum"></p>
+      <section class="reqs" id="reqs" hidden><div class="eyebrow">Your videos waiting for our team</div><div id="reqList"></div></section>
       <div class="legend" id="legend"></div>
     </section>
     <aside class="board" id="board">
@@ -74,7 +76,7 @@
     <label id="untilWrap">Delivery date (optional)<input type="date" id="eUntil"></label>
   </div>
   <div class="row">
-    <label>Team member<select id="ePerson" required></select></label>
+    <label>Team member<select id="ePerson"></select></label>
     <label>Client<select id="eClient" required></select></label>
   </div>
   <div class="lbl">Status<div class="stages" id="eStages" role="group" aria-label="Status">
@@ -83,6 +85,8 @@
     <button type="button" data-stage="ready"><span>✓</span>Ready to publish</button>
   </div></div>
   <label>Planned post date &amp; time<input type="datetime-local" id="ePostAt"></label>
+  <p class="reqnote" id="eReqNote" hidden>Added by the creator. Pick a team member and save to assign it.</p>
+  <label>Working files link (Frame.io, Drive…)<input type="text" inputmode="url" id="eFiles" maxlength="500" placeholder="https://f.io/…"></label>
   <label>Original YouTube link<input type="text" inputmode="url" id="eYt" maxlength="500" placeholder="https://youtube.com/watch?v=…"></label>
   <div class="lbl">Post on<div class="plats" id="ePlats">
     <label class="pl pl-facebook"><input type="checkbox" value="facebook">Facebook</label>
@@ -112,6 +116,20 @@
     <button type="button" class="btn" data-close>Cancel</button>
     <button class="btn pri" id="eSave">Save</button>
   </div>
+</form></dialog>
+
+<dialog id="dReq"><form class="dlg" id="fReq">
+  <div class="dayhead"><h3 id="rTitle">Add a YouTube video</h3><button type="button" class="btn ico" data-close aria-label="Close">×</button></div>
+  <p class="note" style="margin:0">Our team will see it, assign it and update the status. You can change or remove it until it's assigned.</p>
+  <label>Video name<input type="text" id="rName" maxlength="150" required placeholder="e.g. My trip to Tokyo"></label>
+  <label>Working files link (Frame.io, Drive…)<input type="text" inputmode="url" id="rFiles" maxlength="500" placeholder="https://f.io/…"></label>
+  <label>YouTube link (if the video is already done)<input type="text" inputmode="url" id="rYt" maxlength="500" placeholder="https://youtube.com/watch?v=…"></label>
+  <div class="row">
+    <label>Wanted delivery date (optional)<input type="date" id="rDue"></label>
+    <label>Planned post date &amp; time (optional)<input type="datetime-local" id="rPost"></label>
+  </div>
+  <p class="err" id="rErr" hidden></p>
+  <div class="acts"><button type="button" class="btn danger" id="rDel" hidden>Remove</button><button type="button" class="btn" data-close>Cancel</button><button class="btn pri" id="rSave">Send to team</button></div>
 </form></dialog>
 
 <dialog id="dDay"><div class="dlg">

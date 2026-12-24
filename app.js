@@ -5,6 +5,8 @@ const DOW = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const STAGES = [['assigned','Assigned','Assigned'],['ongoing','Ongoing','Ongoing'],['ready','Ready to publish','Ready']];
 const WSTAGES = { files: 'Getting files', timeline: 'Fixing the timeline', rough: 'Rough cuts', intro: 'Working on intro', body: 'Working on the body', done: 'Finished' };
 const hasYt = e => (e.platforms || []).includes('youtube');
+const isReq = e => e.status === 'requested';
+const stLabel = (s, short) => s === 'requested' ? 'Requested' : STAGES[stageIdx(s)][short ? 2 : 1];
 const stageIdx = s => Math.max(0, STAGES.findIndex(x => x[0] === s));
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,11 +29,11 @@ const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY)
 const token = new URLSearchParams(location.search).get('c');
 const isClient = !!token && /^[0-9a-f-]{36}$/i.test(token);
 
-let mode = isClient ? 'client' : 'team';
+let mode = isClient ? 'client' : 'team', canRequest = false;
 let people = [], clients = [], entries = [], clientInfo = null;
 const now = new Date(); let view = new Date(now.getFullYear(), now.getMonth(), 1);
 const fil = { client: '', person: '', status: '' };
-const pName = id => mode === 'client' ? '' : (people.find(p => p.id === id)?.name || 'Unknown');
+const pName = id => mode === 'client' ? '' : !id ? 'Not assigned yet' : (people.find(p => p.id === id)?.name || 'Unknown');
 const joinDot = (...a) => a.filter(Boolean).join(' · ');
 const client = id => clients.find(c => c.id === id) || { name: 'Unknown client', color: '#888888' };
 
@@ -61,14 +63,17 @@ async function loadMonth(){
       (ps || []).map(p => `<span class="pbig pl-${esc(p)}"><i>${ICON[p] || ''}</i>${esc(PLATS.find(x => x[0] === p)?.[1] || p)}</span>`).join('');
     // creators get no assigned date: their calendar places each task on its delivery day
     entries = data.entries.map(e => ({ ...e, date: e.due_date || '', person_id: null, client_id: 'me' }));
+    canRequest = !ps || ps.includes('youtube');
+    $('reqBtn').hidden = !canRequest; $('who').textContent = canRequest ? 'Shared calendar' : 'View only';
     clients = [{ id: 'me', name: clientInfo.name, color: clientInfo.color }];
   } else {
     const days = []; for (let d = parse(from); ymd(d) <= to; d.setDate(d.getDate()+1)) days.push(ymd(d));
-    const { data, error } = await sb.from('entries').select('*').or(`and(date.gte.${from},date.lte.${to}),and(due_date.gte.${from},due_date.lte.${to}),publish_days.ov.{${days.join(',')}}`);
+    const { data, error } = await sb.from('entries').select('*').or(`and(date.gte.${from},date.lte.${to}),and(due_date.gte.${from},due_date.lte.${to}),publish_days.ov.{${days.join(',')}},status.eq.requested`);
     if (error){ status('Couldn’t load the calendar'); return; }
     entries = data;
   }
-  status(mode === 'team' ? 'Up to date' : 'View only');
+  const nReq = entries.filter(isReq).length;
+  status(mode === 'team' ? (nReq ? `Up to date · ${nReq} new request${nReq > 1 ? 's' : ''}` : 'Up to date') : (canRequest ? 'Live' : 'View only'));
   render();
 }
 async function loadLists(){
@@ -91,6 +96,7 @@ const posts = e => [ ...(e.publish_at ? [{ e, i: null, at: e.publish_at, name: l
 const fmtDay = s => { const d = parse(s); return DOW[(d.getDay()+6)%7] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()].slice(0,3); };
 
 function steps(st, attr){
+  if (st === 'requested') return `<${mode === 'team' ? 'button type="button" ' + attr + ' title="Open to assign"' : 'div'} class="steps s-requested"><em>● Requested</em></${mode === 'team' ? 'button' : 'div'}>`;
   const team = mode === 'team', n = stageIdx(st), lab = STAGES[n][1];
   const tag = team ? 'button type="button" ' + attr + ' title="Click to move to the next stage"' : 'div';
   return `<${tag} class="steps s-${STAGES[n][0]}" aria-label="Status: ${lab}">${STAGES.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}<em>${lab}</em></${team ? 'button' : 'div'}>`;
@@ -106,12 +112,12 @@ function card(e){
   const c = client(e.client_id), yt = safeUrl(e.youtube_url), subs = e.subtasks || [], team = mode === 'team';
   return `<article class="task" style="--c:${safeColor(c.color)}" data-id="${esc(e.id)}">
     <div class="thead"><div><strong>${esc(label(e))}</strong><small>${esc(joinDot(e.title && c.name, pName(e.person_id)))}</small></div>
-      ${team ? '<button type="button" class="btn sm" data-edit>Edit</button>' : ''}</div>
+      ${team ? '<button type="button" class="btn sm" data-edit>Edit</button>' : e.mine && isReq(e) ? '<button type="button" class="btn sm" data-cedit>Edit</button>' : ''}</div>
     ${steps(e.status, 'data-next')}
     ${e.due_date ? `<small class="due">◆ Delivery: ${esc(fmtDay(e.due_date))}</small>` : ''}
     ${e.publish_at ? `<small class="post">↑ Planned post: ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
     ${hasYt(e) && e.work_pct != null ? `<div class="wk"><span>YouTube: ${esc(WSTAGES[e.work_stage] || 'Not started')}</span><span class="wbar"><i style="width:${Math.max(0, Math.min(100, +e.work_pct || 0))}%"></i></span><b>${+e.work_pct || 0}%</b></div>` : ''}
-    <div class="plrow">${platBadges(e, true)}${yt ? `<a class="pb yt" href="${esc(yt)}" target="_blank" rel="noopener">▶ YouTube original ↗</a>` : ''}</div>
+    <div class="plrow">${platBadges(e, true)}${safeUrl(e.files_url) ? `<a class="pb files" href="${esc(e.files_url)}" target="_blank" rel="noopener">📁 Working files ↗</a>` : ''}${yt ? `<a class="pb yt" href="${esc(yt)}" target="_blank" rel="noopener">▶ YouTube original ↗</a>` : ''}</div>
     ${subs.length ? `<div class="subs"><small class="cap">Shorts</small>${subs.map((x, i) => { const u = safeUrl(x.url);
       return `<div class="sub"><span>${esc(x.title || 'Short ' + (i+1))}${x.publish_at ? `<small class="post"> · ↑ ${esc(fmtDay(ymd(new Date(x.publish_at))))}, ${hm(x.publish_at)}</small>` : ''}</span>${steps(x.status, 'data-nextsub="' + i + '"')}${u ? `<a class="pb" href="${esc(u)}" target="_blank" rel="noopener">Posted ↗</a>` : ''}</div>`; }).join('')}</div>` : ''}
     ${e.note ? `<p class="tnote">${esc(e.note)}</p>` : ''}
@@ -122,7 +128,7 @@ function mini(e){
   const c = client(e.client_id), subs = e.subtasks || [];
   return `<button type="button" class="mini" style="--c:${safeColor(c.color)}" data-open="${esc(e.id)}">
     <small>${esc(fmtDay(e.date))}${e.title ? ' · ' + esc(c.name) : ''}</small><strong>${esc(label(e))}</strong>${e.due_date ? `<small class="due">◆ Delivery ${esc(fmtDay(e.due_date))}</small>` : ''}${e.publish_at ? `<small class="post">↑ Posts ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
-    <span class="mrow2"><span class="ms s-${esc(e.status || 'assigned')}">${STAGES[stageIdx(e.status)][2]}</span>${(e.platforms || []).map(p => `<span class="dotp pl-${p}" title="${p}"></span>`).join('')}${subs.length ? `<span class="sc">+${subs.length} short${subs.length > 1 ? 's' : ''}</span>` : ''}</span>
+    <span class="mrow2"><span class="ms s-${esc(e.status || 'assigned')}">${stLabel(e.status, true)}</span>${(e.platforms || []).map(p => `<span class="dotp pl-${p}" title="${p}"></span>`).join('')}${subs.length ? `<span class="sc">+${subs.length} short${subs.length > 1 ? 's' : ''}</span>` : ''}</span>
     ${hasYt(e) && e.work_pct != null ? `<span class="wk sm" title="${esc(WSTAGES[e.work_stage] || 'Not started')}"><span>${esc(WSTAGES[e.work_stage] || 'Not started')}</span><span class="wbar"><i style="width:${Math.max(0, Math.min(100, +e.work_pct || 0))}%"></i></span><b>${+e.work_pct || 0}%</b></span>` : ''}
   </button>`;
 }
@@ -143,7 +149,7 @@ function render(){
     const d = new Date(y, m, 1 - off + i), s = ymd(d), l = byDay[s] || [];
     const pc = (postDay[s] || []).length, future = s >= todayS && d.getMonth() === m;
     const cls = ['day', d.getMonth() !== m && 'out', (i%7) > 4 && 'we', s === todayS && 'today', l.length && 'has', pc && 'posting', !pc && future && 'nopost'].filter(Boolean).join(' ');
-    const dots = l.slice(0, 8).map(e => `<span class="dot s-${esc(e.status || 'assigned')}" style="--c:${safeColor(client(e.client_id).color)}"></span>`).join('') + (l.length > 8 ? `<span class="more">+${l.length - 8}</span>` : '');
+    const dots = l.slice(0, 3).map(e => `<span class="nm" style="--c:${safeColor(client(e.client_id).color)}"><span class="dot s-${esc(e.status || 'assigned')}"></span>${esc(label(e))}</span>`).join('') + (l.length > 3 ? `<span class="more">+${l.length - 3} more</span>` : '');
     h += `<button type="button" class="${cls}" data-date="${s}" aria-label="${esc(fmtDay(s))}: ${l.length} task${l.length === 1 ? '' : 's'}, ${pc} planned post${pc === 1 ? '' : 's'}"><span class="dn"><i>${d.getDate()}</i>${l.length ? `<b>${l.length}</b>` : ''}</span><span class="dots">${dots}</span>${dueDay[s] ? `<span class="dc">◆ ${dueDay[s].length} due</span>` : ''}${pc ? `<span class="pc">↑ ${pc} post${pc > 1 ? 's' : ''}</span>` : future ? '<span class="pc none2">No posts</span>' : ''}</button>`;
   }
   $('grid').innerHTML = h;
@@ -152,12 +158,15 @@ function render(){
   const pre = `${y}-${String(m+1).padStart(2,'0')}`;
   const month = list.filter(e => e.date.startsWith(pre)).sort((a,b) => a.date.localeCompare(b.date));
   const cols = (fil.person ? people.filter(p => p.id === fil.person) : people);
-  $('cols').innerHTML = cols.length ? cols.map(p => { const mine = month.filter(e => e.person_id === p.id);
+  const reqs = list.filter(e => isReq(e) || !e.person_id).sort((a,b) => (a.due_date || a.date).localeCompare(b.due_date || b.date));
+  const reqCol = team && reqs.length ? `<div class="col reqcol"><div class="colh"><strong>● New requests</strong><span>${reqs.length}</span></div>${reqs.map(mini).join('')}</div>` : '';
+  if (!team){ const mine = list.filter(e => isReq(e) && e.mine); $('reqs').hidden = !mine.length; $('reqList').innerHTML = mine.map(card).join(''); }
+  $('cols').innerHTML = reqCol + (cols.length ? cols.map(p => { const mine = month.filter(e => e.person_id === p.id);
     return `<div class="col"><div class="colh"><strong>${esc(p.name)}</strong><span>${mine.length}</span></div>${mine.map(mini).join('') || '<p class="none">Nothing this month</p>'}</div>`; }).join('')
-    : '<p class="none">No tasks this month yet.</p>';
+    : '<p class="none">No tasks this month yet.</p>');
   const used = new Set(entries.map(e => e.client_id));
   $('legend').innerHTML = (team ? clients.filter(c => used.has(c.id)).map(c => `<span><i style="--c:${safeColor(c.color)}"></i>${esc(c.name)}</span>`).join('') : '') +
-    '<span class="lg"><span class="dot s-assigned" style="--c:#888"></span>Assigned</span><span class="lg"><span class="dot s-ongoing" style="--c:#888"></span>Ongoing</span><span class="lg"><span class="dot s-ready" style="--c:#888"></span>Ready</span><span class="lg"><span class="pc">↑ 2 posts</span>planned posts</span>';
+    '<span class="lg"><span class="dot s-requested" style="--c:#888"></span>Requested</span><span class="lg"><span class="dot s-assigned" style="--c:#888"></span>Assigned</span><span class="lg"><span class="dot s-ongoing" style="--c:#888"></span>Ongoing</span><span class="lg"><span class="dot s-ready" style="--c:#888"></span>Ready</span><span class="lg"><span class="pc">↑ 2 posts</span>planned posts</span>';
   if (team) renderMatrix(pre);
   if ($('dDay').open) renderDay();
 }
@@ -172,7 +181,7 @@ function renderMatrix(pre){
 function fillSelects(){
   const keep = (sel, items, all) => { const v = sel.value; sel.innerHTML = (all ? `<option value="">${all}</option>` : '') + items.map(i => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join(''); if ([...sel.options].some(o => o.value === v)) sel.value = v; };
   keep($('fPerson'), people, 'Everyone');
-  if (mode === 'team'){ keep($('fClient'), clients, 'All clients'); keep($('eClient'), clients); keep($('ePerson'), people); }
+  if (mode === 'team'){ keep($('fClient'), clients, 'All clients'); keep($('eClient'), clients); keep($('ePerson'), people, '— Not assigned yet —'); }
 }
 
 // ---------- day view ----------
@@ -186,7 +195,7 @@ function renderDay(){
   const item = p => { const c = client(p.e.client_id);
     return `<${team ? 'button type="button"' : 'div'} class="tl-item" style="--c:${safeColor(c.color)}" data-open="${esc(p.e.id)}">
       <b>${hm(p.at)}</b><span><strong>${p.i != null ? 'Short: ' : ''}${esc(p.name)}</strong><small>${esc(joinDot(c.name, pName(p.e.person_id)))}</small></span>
-      <span class="ms s-${esc(p.st || 'assigned')}">${STAGES[stageIdx(p.st)][2]}</span>${platBadges(p.e, false)}</${team ? 'button' : 'div'}>`; };
+      <span class="ms s-${esc(p.st || 'assigned')}">${stLabel(p.st, true)}</span>${platBadges(p.e, false)}</${team ? 'button' : 'div'}>`; };
   let tl = '';
   for (let hr = 0; hr < 24; hr++){
     const inHr = ps.filter(p => new Date(p.at).getHours() === hr);
@@ -233,7 +242,8 @@ function openEntry(e, date){
   $('eTitle').textContent = e ? 'Edit task' : 'Add task';
   $('eDate').value = e ? e.date : (date || ymd(new Date()));
   $('eUntil').value = e?.due_date || '';
-  $('ePerson').value = e ? e.person_id : (fil.person || people[0].id);
+  $('ePerson').value = e ? (e.person_id || '') : (fil.person || people[0].id);
+  $('eFiles').value = e?.files_url || ''; $('eReqNote').hidden = !(e && isReq(e));
   $('eClient').value = e ? e.client_id : (fil.client || clients[0].id);
   $('eName').value = e?.title || ''; $('eYt').value = e?.youtube_url || '';
   const pl = e ? (e.platforms || []) : ['facebook','snapchat','tiktok'];
@@ -242,7 +252,7 @@ function openEntry(e, date){
   $('eWStage').value = e?.work_stage || ''; $('eWPct').value = e?.work_pct ?? 0; $('eWPct').oninput(); showWork();
   subs = (e?.subtasks || []).map(x => ({ ...x, publish_at: toLocalInput(x.publish_at) })); renderSubs();
   $('ePostAt').value = toLocalInput(e?.publish_at);
-  setStage(e?.status || 'assigned');
+  setStage(e && isReq(e) ? 'assigned' : (e?.status || 'assigned'));
   $('eNote').value = e?.note || ''; $('eDel').hidden = !e; $('eErr').hidden = true;
   $('dEntry').showModal();
 }
@@ -257,10 +267,13 @@ $('fEntry').addEventListener('submit', async ev => {
   const publish_at = fromLocalInput($('ePostAt').value);
   const publish_days = [...new Set([publish_at, ...subtasks.map(x => x.publish_at)].filter(Boolean).map(t => ymd(new Date(t))))];
   if (bad) return showErr('eErr', 'One of the links doesn’t look right. Links should start with https://');
-  const body = { person_id: $('ePerson').value, client_id: $('eClient').value, title: $('eName').value.trim() || null, youtube_url: yt,
+  const files = $('eFiles').value.trim() ? fixUrl($('eFiles').value) : null;
+  if ($('eFiles').value.trim() && !files) return showErr('eErr', 'The working files link doesn’t look right. Links should start with https://');
+  const person = $('ePerson').value || null;
+  const body = { person_id: person, files_url: files, client_id: $('eClient').value, title: $('eName').value.trim() || null, youtube_url: yt,
     platforms, published, subtasks, publish_at, publish_days,
     work_stage: platforms.includes('youtube') ? ($('eWStage').value || null) : null,
-    work_pct: platforms.includes('youtube') ? +$('eWPct').value : null, note: $('eNote').value.trim() || null, status: curStage };
+    work_pct: platforms.includes('youtube') ? +$('eWPct').value : null, note: $('eNote').value.trim() || null, status: person ? curStage : 'requested' };
   body.due_date = $('eUntil').value || null;
   if (body.due_date && body.due_date < $('eDate').value) return showErr('eErr', 'The delivery date must be on or after the day it was assigned.');
   const rows = [{ ...body, date: $('eDate').value }];
@@ -354,6 +367,7 @@ $('newClient').onkeydown = e => { if (e.key === 'Enter') addItem('clients'); };
 
 // ---------- interaction ----------
 async function advance(e, subIdx){
+  if (subIdx == null && isReq(e)){ $('dDay').close(); return openEntry(e); }
   const nextOf = st => STAGES[(stageIdx(st) + 1) % STAGES.length][0];
   const patch = subIdx == null ? { status: nextOf(e.status) } : { subtasks: (e.subtasks || []).map((x, i) => i === subIdx ? { ...x, status: nextOf(x.status) } : x) };
   const prev = { status: e.status, subtasks: e.subtasks };
@@ -368,6 +382,8 @@ $('cols').addEventListener('click', ev => { const b = ev.target.closest('[data-o
 $('dList').addEventListener('click', ev => {
   const o = ev.target.closest('.tl-item[data-open]');
   if (o){ if (mode === 'team'){ const e = entries.find(x => x.id === o.dataset.open); if (e){ $('dDay').close(); openEntry(e); } } return; }
+  const ce = ev.target.closest('[data-cedit]');
+  if (ce){ const e = entries.find(x => x.id === ce.closest('.task').dataset.id); if (e){ $('dDay').close(); openReq(e); } return; }
   const t = ev.target.closest('.task'); if (!t || mode !== 'team') return;
   const e = entries.find(x => x.id === t.dataset.id); if (!e) return;
   if (ev.target.closest('[data-edit]')){ $('dDay').close(); openEntry(e); return; }
@@ -385,6 +401,39 @@ function setStage(s){ curStage = s; const n = stageIdx(s); $('eStages').querySel
 $('eStages').onclick = ev => { const b = ev.target.closest('button[data-stage]'); if (b) setStage(b.dataset.stage); };
 $('addBtn').onclick = () => openEntry(null);
 $('manageBtn').onclick = openManage;
+
+// ---------- creator requests ----------
+let reqEditing = null;
+function openReq(e){
+  reqEditing = e || null; $('rErr').hidden = true;
+  $('rTitle').textContent = e ? 'Edit your video' : 'Add a YouTube video';
+  $('rName').value = e?.title || ''; $('rFiles').value = e?.files_url || ''; $('rYt').value = e?.youtube_url || '';
+  $('rDue').value = e?.due_date || ''; $('rPost').value = toLocalInput(e?.publish_at);
+  $('rDel').hidden = !e; $('rSave').textContent = e ? 'Save' : 'Send to team';
+  $('dReq').showModal();
+}
+$('reqBtn').onclick = () => openReq(null);
+$('reqList').addEventListener('click', ev => { const b = ev.target.closest('[data-cedit]'); if (!b) return;
+  const e = entries.find(x => x.id === b.closest('.task').dataset.id); if (e) openReq(e); });
+$('fReq').addEventListener('submit', async ev => {
+  ev.preventDefault(); $('rErr').hidden = true;
+  const name = $('rName').value.trim(); if (!name) return showErr('rErr', 'Give the video a name.');
+  const files = $('rFiles').value.trim() ? fixUrl($('rFiles').value) : null, yt = $('rYt').value.trim() ? fixUrl($('rYt').value) : null;
+  if (($('rFiles').value.trim() && !files) || ($('rYt').value.trim() && !yt)) return showErr('rErr', 'One of the links doesn’t look right. Links should start with https://');
+  const post = fromLocalInput($('rPost').value);
+  const args = { token, p_title: name, p_files: files, p_youtube: yt, p_due: $('rDue').value || null, p_publish: post, p_publish_day: post ? ymd(new Date(post)) : null };
+  $('rSave').disabled = true;
+  const { error } = reqEditing ? await sb.rpc('client_update_task', { ...args, p_id: reqEditing.id }) : await sb.rpc('client_add_task', args);
+  $('rSave').disabled = false;
+  if (error){
+    const m = String(error.message || '');
+    return showErr('rErr', /already assigned|not found/i.test(m) ? 'Our team has already picked this video up, so it can’t be changed here any more.' : /too many/i.test(m) ? 'You have a lot of videos waiting already. Please wait for our team to pick some up.' : 'Couldn’t save. Please try again.');
+  }
+  $('dReq').close(); loadMonth();
+});
+$('rDel').onclick = () => confirmDo('Remove this video?', `“${reqEditing.title}” will be removed from the calendar.`, async () => {
+  const { error } = await sb.rpc('client_delete_task', { token, p_id: reqEditing.id });
+  if (error) throw error; $('dReq').close(); loadMonth(); }, 'Remove');
 
 // ---------- sign in ----------
 $('fLogin').addEventListener('submit', async ev => {
@@ -426,7 +475,7 @@ if (isClient){
   $('eyebrow').textContent = 'Your schedule with Clipscale';
   $('who').textContent = 'View only';
   $('fPerson').hidden = $('board').hidden = true; $('layout').classList.add('solo');
-  $('hint').textContent = 'This is your private calendar link. Click a day to see the details. It updates whenever our team changes the schedule.';
+  $('hint').textContent = 'This is your private calendar link. Click a day to see the details. You can add a YouTube video for our team, and change it until we assign it.';
   show('app'); loadMonth();
 } else {
   sb.auth.getSession().then(({ data }) => data.session ? startTeam(data.session) : show('login'));
