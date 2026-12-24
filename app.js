@@ -6,6 +6,10 @@ const STAGES = [['assigned','Assigned','Assigned'],['ongoing','Ongoing','Ongoing
 const WSTAGES = { files: 'Getting files', timeline: 'Fixing the timeline', rough: 'Rough cuts', intro: 'Working on intro', body: 'Working on the body', done: 'Finished' };
 const hasYt = e => (e.platforms || []).includes('youtube');
 const isReq = e => e.status === 'requested';
+// finished / in progress / planned, for at-a-glance colouring
+const grp = s => s === 'ready' ? 'done' : s === 'ongoing' ? 'progress' : 'planned';
+const GRP = { done: ['✓', 'Finished'], progress: ['●', 'In progress'], planned: ['○', 'Planned'] };
+const gBadge = s => { const g = grp(s); return `<span class="gb g-${g}">${GRP[g][0]} ${GRP[g][1]}</span>`; };
 const stLabel = (s, short) => s === 'requested' ? 'Requested' : STAGES[stageIdx(s)][short ? 2 : 1];
 const stageIdx = s => Math.max(0, STAGES.findIndex(x => x[0] === s));
 const $ = id => document.getElementById(id);
@@ -110,8 +114,8 @@ function platBadges(e, full){
 // Full card, used in the day view
 function card(e){
   const c = client(e.client_id), yt = safeUrl(e.youtube_url), subs = e.subtasks || [], team = mode === 'team';
-  return `<article class="task" style="--c:${safeColor(c.color)}" data-id="${esc(e.id)}">
-    <div class="thead"><div><strong>${esc(label(e))}</strong><small>${esc(joinDot(e.title && c.name, pName(e.person_id)))}</small></div>
+  return `<article class="task g-${grp(e.status)}" style="--c:${safeColor(c.color)}" data-id="${esc(e.id)}">
+    <div class="thead"><div>${gBadge(e.status)}<strong>${esc(label(e))}</strong><small>${esc(joinDot(e.title && c.name, pName(e.person_id)))}</small></div>
       ${team ? '<button type="button" class="btn sm" data-edit>Edit</button>' : e.mine && isReq(e) ? '<button type="button" class="btn sm" data-cedit>Edit</button>' : ''}</div>
     ${steps(e.status, 'data-next')}
     ${e.due_date ? `<small class="due">◆ Delivery: ${esc(fmtDay(e.due_date))}</small>` : ''}
@@ -126,7 +130,7 @@ function card(e){
 // Compact card, used in the team-member columns
 function mini(e){
   const c = client(e.client_id), subs = e.subtasks || [];
-  return `<button type="button" class="mini" style="--c:${safeColor(c.color)}" data-open="${esc(e.id)}">
+  return `<button type="button" class="mini g-${grp(e.status)}" style="--c:${safeColor(c.color)}" data-open="${esc(e.id)}">
     <small>${esc(fmtDay(e.date))}${e.title ? ' · ' + esc(c.name) : ''}</small><strong>${esc(label(e))}</strong>${e.due_date ? `<small class="due">◆ Delivery ${esc(fmtDay(e.due_date))}</small>` : ''}${e.publish_at ? `<small class="post">↑ Posts ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
     <span class="mrow2"><span class="ms s-${esc(e.status || 'assigned')}">${stLabel(e.status, true)}</span>${(e.platforms || []).map(p => `<span class="dotp pl-${p}" title="${p}"></span>`).join('')}${subs.length ? `<span class="sc">+${subs.length} short${subs.length > 1 ? 's' : ''}</span>` : ''}</span>
     ${hasYt(e) && e.work_pct != null ? `<span class="wk sm" title="${esc(WSTAGES[e.work_stage] || 'Not started')}"><span>${esc(WSTAGES[e.work_stage] || 'Not started')}</span><span class="wbar"><i style="width:${Math.max(0, Math.min(100, +e.work_pct || 0))}%"></i></span><b>${+e.work_pct || 0}%</b></span>` : ''}
@@ -140,6 +144,8 @@ function render(){
   const weeks = Math.ceil((off + dim) / 7), todayS = ymd(new Date()), list = shown();
   const byDay = {};
   for (const e of list) if (e.date) (byDay[e.date] ||= []).push(e);
+  // creators: also show each video's name on its post day (and its shorts' post days)
+  if (!team) for (const e of list) for (const p of posts(e)){ const k = ymd(new Date(p.at)); if (!(byDay[k] ||= []).includes(e)) byDay[k].push(e); }
   const dueDay = {};
   if (team) for (const e of list) if (e.due_date) (dueDay[e.due_date] ||= []).push(e);
   const postDay = {};
@@ -149,7 +155,7 @@ function render(){
     const d = new Date(y, m, 1 - off + i), s = ymd(d), l = byDay[s] || [];
     const pc = (postDay[s] || []).length, future = s >= todayS && d.getMonth() === m;
     const cls = ['day', d.getMonth() !== m && 'out', (i%7) > 4 && 'we', s === todayS && 'today', l.length && 'has', pc && 'posting', !pc && future && 'nopost'].filter(Boolean).join(' ');
-    const dots = l.slice(0, 3).map(e => `<span class="nm" style="--c:${safeColor(client(e.client_id).color)}"><span class="dot s-${esc(e.status || 'assigned')}"></span>${esc(label(e))}</span>`).join('') + (l.length > 3 ? `<span class="more">+${l.length - 3} more</span>` : '');
+    const dots = l.slice(0, 3).map(e => `<span class="nm g-${grp(e.status)}" style="--c:${safeColor(client(e.client_id).color)}"><b>${GRP[grp(e.status)][0]}</b>${esc(label(e))}</span>`).join('') + (l.length > 3 ? `<span class="more">+${l.length - 3} more</span>` : '');
     h += `<button type="button" class="${cls}" data-date="${s}" aria-label="${esc(fmtDay(s))}: ${l.length} task${l.length === 1 ? '' : 's'}, ${pc} planned post${pc === 1 ? '' : 's'}"><span class="dn"><i>${d.getDate()}</i>${l.length ? `<b>${l.length}</b>` : ''}</span><span class="dots">${dots}</span>${dueDay[s] ? `<span class="dc">◆ ${dueDay[s].length} due</span>` : ''}${pc ? `<span class="pc">↑ ${pc} post${pc > 1 ? 's' : ''}</span>` : future ? '<span class="pc none2">No posts</span>' : ''}</button>`;
   }
   $('grid').innerHTML = h;
@@ -160,13 +166,14 @@ function render(){
   const cols = (fil.person ? people.filter(p => p.id === fil.person) : people);
   const reqs = list.filter(e => isReq(e) || !e.person_id).sort((a,b) => (a.due_date || a.date).localeCompare(b.due_date || b.date));
   const reqCol = team && reqs.length ? `<div class="col reqcol"><div class="colh"><strong>● New requests</strong><span>${reqs.length}</span></div>${reqs.map(mini).join('')}</div>` : '';
-  if (!team){ const mine = list.filter(e => isReq(e) && e.mine); $('reqs').hidden = !mine.length; $('reqList').innerHTML = mine.map(card).join(''); }
+  const ORDER = { requested: 0, assigned: 1, ongoing: 2, ready: 3 };
+  if (!team){ const mine = list.filter(e => e.mine).sort((a,b) => (ORDER[a.status] ?? 1) - (ORDER[b.status] ?? 1) || String(a.due_date || '').localeCompare(String(b.due_date || ''))); $('reqs').hidden = !mine.length; $('reqList').innerHTML = mine.map(card).join(''); }
   $('cols').innerHTML = reqCol + (cols.length ? cols.map(p => { const mine = month.filter(e => e.person_id === p.id);
     return `<div class="col"><div class="colh"><strong>${esc(p.name)}</strong><span>${mine.length}</span></div>${mine.map(mini).join('') || '<p class="none">Nothing this month</p>'}</div>`; }).join('')
     : '<p class="none">No tasks this month yet.</p>');
   const used = new Set(entries.map(e => e.client_id));
   $('legend').innerHTML = (team ? clients.filter(c => used.has(c.id)).map(c => `<span><i style="--c:${safeColor(c.color)}"></i>${esc(c.name)}</span>`).join('') : '') +
-    '<span class="lg"><span class="dot s-requested" style="--c:#888"></span>Requested</span><span class="lg"><span class="dot s-assigned" style="--c:#888"></span>Assigned</span><span class="lg"><span class="dot s-ongoing" style="--c:#888"></span>Ongoing</span><span class="lg"><span class="dot s-ready" style="--c:#888"></span>Ready</span><span class="lg"><span class="pc">↑ 2 posts</span>planned posts</span>';
+    '<span class="lg"><span class="gb g-planned">○ Planned</span>requested or assigned</span><span class="lg"><span class="gb g-progress">● In progress</span>ongoing</span><span class="lg"><span class="gb g-done">✓ Finished</span>ready to publish</span><span class="lg"><span class="pc">↑ 2 posts</span>planned posts</span>';
   if (team) renderMatrix(pre);
   if ($('dDay').open) renderDay();
 }
@@ -193,7 +200,7 @@ function renderDay(){
   $('dTitle').textContent = DOW[(d.getDay()+6)%7] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()];
   const team = mode === 'team';
   const item = p => { const c = client(p.e.client_id);
-    return `<${team ? 'button type="button"' : 'div'} class="tl-item" style="--c:${safeColor(c.color)}" data-open="${esc(p.e.id)}">
+    return `<${team ? 'button type="button"' : 'div'} class="tl-item g-${grp(p.st)}" style="--c:${safeColor(c.color)}" data-open="${esc(p.e.id)}">
       <b>${hm(p.at)}</b><span><strong>${p.i != null ? 'Short: ' : ''}${esc(p.name)}</strong><small>${esc(joinDot(c.name, pName(p.e.person_id)))}</small></span>
       <span class="ms s-${esc(p.st || 'assigned')}">${stLabel(p.st, true)}</span>${platBadges(p.e, false)}</${team ? 'button' : 'div'}>`; };
   let tl = '';
