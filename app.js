@@ -59,11 +59,12 @@ async function loadMonth(){
     $('platBar').hidden = false;
     $('platBar').innerHTML = '<span class="pblabel">' + (ps ? 'Showing' : 'Showing all platforms') + '</span>' +
       (ps || []).map(p => `<span class="pbig pl-${esc(p)}"><i>${ICON[p] || ''}</i>${esc(PLATS.find(x => x[0] === p)?.[1] || p)}</span>`).join('');
-    entries = data.entries.map(e => ({ ...e, person_id: null, client_id: 'me' }));
+    // creators get no assigned date: their calendar places each task on its delivery day
+    entries = data.entries.map(e => ({ ...e, date: e.due_date || '', person_id: null, client_id: 'me' }));
     clients = [{ id: 'me', name: clientInfo.name, color: clientInfo.color }];
   } else {
     const days = []; for (let d = parse(from); ymd(d) <= to; d.setDate(d.getDate()+1)) days.push(ymd(d));
-    const { data, error } = await sb.from('entries').select('*').or(`and(date.gte.${from},date.lte.${to}),publish_days.ov.{${days.join(',')}}`);
+    const { data, error } = await sb.from('entries').select('*').or(`and(date.gte.${from},date.lte.${to}),and(due_date.gte.${from},due_date.lte.${to}),publish_days.ov.{${days.join(',')}}`);
     if (error){ status('Couldn’t load the calendar'); return; }
     entries = data;
   }
@@ -107,6 +108,7 @@ function card(e){
     <div class="thead"><div><strong>${esc(label(e))}</strong><small>${esc(joinDot(e.title && c.name, pName(e.person_id)))}</small></div>
       ${team ? '<button type="button" class="btn sm" data-edit>Edit</button>' : ''}</div>
     ${steps(e.status, 'data-next')}
+    ${e.due_date ? `<small class="due">◆ Delivery: ${esc(fmtDay(e.due_date))}</small>` : ''}
     ${e.publish_at ? `<small class="post">↑ Planned post: ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
     ${hasYt(e) && e.work_pct != null ? `<div class="wk"><span>YouTube: ${esc(WSTAGES[e.work_stage] || 'Not started')}</span><span class="wbar"><i style="width:${Math.max(0, Math.min(100, +e.work_pct || 0))}%"></i></span><b>${+e.work_pct || 0}%</b></div>` : ''}
     <div class="plrow">${platBadges(e, true)}${yt ? `<a class="pb yt" href="${esc(yt)}" target="_blank" rel="noopener">▶ YouTube original ↗</a>` : ''}</div>
@@ -119,7 +121,7 @@ function card(e){
 function mini(e){
   const c = client(e.client_id), subs = e.subtasks || [];
   return `<button type="button" class="mini" style="--c:${safeColor(c.color)}" data-open="${esc(e.id)}">
-    <small>${esc(fmtDay(e.date))}${e.title ? ' · ' + esc(c.name) : ''}</small><strong>${esc(label(e))}</strong>${e.publish_at ? `<small class="post">↑ Posts ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
+    <small>${esc(fmtDay(e.date))}${e.title ? ' · ' + esc(c.name) : ''}</small><strong>${esc(label(e))}</strong>${e.due_date ? `<small class="due">◆ Delivery ${esc(fmtDay(e.due_date))}</small>` : ''}${e.publish_at ? `<small class="post">↑ Posts ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
     <span class="mrow2"><span class="ms s-${esc(e.status || 'assigned')}">${STAGES[stageIdx(e.status)][2]}</span>${(e.platforms || []).map(p => `<span class="dotp pl-${p}" title="${p}"></span>`).join('')}${subs.length ? `<span class="sc">+${subs.length} short${subs.length > 1 ? 's' : ''}</span>` : ''}</span>
     ${hasYt(e) && e.work_pct != null ? `<span class="wk sm" title="${esc(WSTAGES[e.work_stage] || 'Not started')}"><span>${esc(WSTAGES[e.work_stage] || 'Not started')}</span><span class="wbar"><i style="width:${Math.max(0, Math.min(100, +e.work_pct || 0))}%"></i></span><b>${+e.work_pct || 0}%</b></span>` : ''}
   </button>`;
@@ -131,7 +133,9 @@ function render(){
   const first = new Date(y, m, 1), off = (first.getDay()+6) % 7, dim = new Date(y, m+1, 0).getDate();
   const weeks = Math.ceil((off + dim) / 7), todayS = ymd(new Date()), list = shown();
   const byDay = {};
-  for (const e of list) (byDay[e.date] ||= []).push(e);
+  for (const e of list) if (e.date) (byDay[e.date] ||= []).push(e);
+  const dueDay = {};
+  if (team) for (const e of list) if (e.due_date) (dueDay[e.due_date] ||= []).push(e);
   const postDay = {};
   for (const e of list) for (const p of posts(e)) (postDay[ymd(new Date(p.at))] ||= []).push(p);
   let h = DOW.map(d => `<div class="dow">${d}</div>`).join('');
@@ -140,7 +144,7 @@ function render(){
     const pc = (postDay[s] || []).length, future = s >= todayS && d.getMonth() === m;
     const cls = ['day', d.getMonth() !== m && 'out', (i%7) > 4 && 'we', s === todayS && 'today', l.length && 'has', pc && 'posting', !pc && future && 'nopost'].filter(Boolean).join(' ');
     const dots = l.slice(0, 8).map(e => `<span class="dot s-${esc(e.status || 'assigned')}" style="--c:${safeColor(client(e.client_id).color)}"></span>`).join('') + (l.length > 8 ? `<span class="more">+${l.length - 8}</span>` : '');
-    h += `<button type="button" class="${cls}" data-date="${s}" aria-label="${esc(fmtDay(s))}: ${l.length} task${l.length === 1 ? '' : 's'}, ${pc} planned post${pc === 1 ? '' : 's'}"><span class="dn"><i>${d.getDate()}</i>${l.length ? `<b>${l.length}</b>` : ''}</span><span class="dots">${dots}</span>${pc ? `<span class="pc">↑ ${pc} post${pc > 1 ? 's' : ''}</span>` : future ? '<span class="pc none2">No posts</span>' : ''}</button>`;
+    h += `<button type="button" class="${cls}" data-date="${s}" aria-label="${esc(fmtDay(s))}: ${l.length} task${l.length === 1 ? '' : 's'}, ${pc} planned post${pc === 1 ? '' : 's'}"><span class="dn"><i>${d.getDate()}</i>${l.length ? `<b>${l.length}</b>` : ''}</span><span class="dots">${dots}</span>${dueDay[s] ? `<span class="dc">◆ ${dueDay[s].length} due</span>` : ''}${pc ? `<span class="pc">↑ ${pc} post${pc > 1 ? 's' : ''}</span>` : future ? '<span class="pc none2">No posts</span>' : ''}</button>`;
   }
   $('grid').innerHTML = h;
   let pdays = 0, left = 0; for (let k = 1; k <= dim; k++){ const s = ymd(new Date(y, m, k)); if (postDay[s]?.length) pdays++; else if (s >= todayS) left++; }
@@ -188,8 +192,12 @@ function renderDay(){
     const inHr = ps.filter(p => new Date(p.at).getHours() === hr);
     tl += `<div class="tl-row${inHr.length ? ' busy' : ''}"><span class="tl-h">${String(hr).padStart(2,'0')}:00</span><div class="tl-c">${inHr.map(item).join('')}</div></div>`;
   }
-  $('dList').innerHTML = `<section class="dsec"><div class="cap">Work assigned today (${l.length})</div>${l.length ? l.map(card).join('') : '<p class="none">No tasks assigned on this day.</p>'}</section>
-    <section class="dsec"><div class="cap">Planned posts, 24 hours (${ps.length})</div>${ps.length ? '' : '<p class="none">Nothing planned to post on this day.</p>'}<div class="tl">${tl}</div></section>`;
+  const due = team ? all.filter(e => e.due_date === dayOpen) : [];
+  $('dList').innerHTML = (team
+      ? `<section class="dsec"><div class="cap">Work assigned today (${l.length})</div>${l.length ? l.map(card).join('') : '<p class="none">No tasks assigned on this day.</p>'}</section>
+         <section class="dsec"><div class="cap">Delivery due today (${due.length})</div>${due.length ? due.map(card).join('') : '<p class="none">Nothing due on this day.</p>'}</section>`
+      : `<section class="dsec"><div class="cap">Delivered on this day (${l.length})</div>${l.length ? l.map(card).join('') : '<p class="none">Nothing delivered on this day.</p>'}</section>`) + `
+<section class="dsec"><div class="cap">Planned posts, 24 hours (${ps.length})</div>${ps.length ? '' : '<p class="none">Nothing planned to post on this day.</p>'}<div class="tl">${tl}</div></section>`;
 }
 function scrollTl(){ const first = $('dList').querySelector('.tl-row.busy'); if (first){ const tlEl = first.parentElement; tlEl.scrollTop = first.offsetTop - 8; } }
 $('dAdd').onclick = () => { $('dDay').close(); openEntry(null, dayOpen); };
@@ -224,7 +232,7 @@ function openEntry(e, date){
   editing = e || null;
   $('eTitle').textContent = e ? 'Edit task' : 'Add task';
   $('eDate').value = e ? e.date : (date || ymd(new Date()));
-  $('eUntil').value = ''; $('untilWrap').hidden = $('skipWrap').hidden = !!e;
+  $('eUntil').value = e?.due_date || '';
   $('ePerson').value = e ? e.person_id : (fil.person || people[0].id);
   $('eClient').value = e ? e.client_id : (fil.client || clients[0].id);
   $('eName').value = e?.title || ''; $('eYt').value = e?.youtube_url || '';
@@ -253,15 +261,9 @@ $('fEntry').addEventListener('submit', async ev => {
     platforms, published, subtasks, publish_at, publish_days,
     work_stage: platforms.includes('youtube') ? ($('eWStage').value || null) : null,
     work_pct: platforms.includes('youtube') ? +$('eWPct').value : null, note: $('eNote').value.trim() || null, status: curStage };
-  let rows = [];
-  if (!editing){
-    const from = parse($('eDate').value), to = $('eUntil').value ? parse($('eUntil').value) : from;
-    if (to < from) return showErr('eErr', '“Until” must be on or after the start date.');
-    for (let d = new Date(from); d <= to && rows.length < 62; d.setDate(d.getDate()+1)){
-      if ($('eUntil').value && $('eSkip').checked && (d.getDay()+6)%7 > 4) continue;
-      rows.push({ ...body, date: ymd(d) });
-    }
-  }
+  body.due_date = $('eUntil').value || null;
+  if (body.due_date && body.due_date < $('eDate').value) return showErr('eErr', 'The delivery date must be on or after the day it was assigned.');
+  const rows = [{ ...body, date: $('eDate').value }];
   $('eSave').disabled = true;
   const { error } = editing
     ? await sb.from('entries').update({ ...body, date: $('eDate').value }).eq('id', editing.id)

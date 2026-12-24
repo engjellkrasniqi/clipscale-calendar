@@ -192,3 +192,9 @@ button.tl-item{cursor:pointer}button.tl-item:hover{background:color-mix(in srgb,
 .pbig.pl-youtube i{border-radius:8px;width:40px;height:28px}
 .pbig.pl-snapchat i{color:#000}
 .pbig.pl-tiktok i{background:#000;color:#fff;box-shadow:-2px -2px 0 #25f4ee,2px 2px 0 #fe2c55}
+
+/* delivery dates */
+small.due{display:block;color:#60a5fa!important;font-size:12px;font-weight:600}
+.dc{font-size:11px;font-weight:700;color:#60a5fa;background:rgba(96,165,250,.12);border-radius:99px;padding:1px 7px;align-self:flex-start;white-space:nowrap}
+.dc+.pc{margin-top:0}
+@media(max-width:700px){.dc{font-size:10px;padding:0 4px}}
