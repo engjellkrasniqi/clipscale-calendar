@@ -167,7 +167,7 @@ function render(){
   const reqs = list.filter(e => isReq(e) || !e.person_id).sort((a,b) => (a.due_date || a.date).localeCompare(b.due_date || b.date));
   const reqCol = team && reqs.length ? `<div class="col reqcol"><div class="colh"><strong>● New requests</strong><span>${reqs.length}</span></div>${reqs.map(mini).join('')}</div>` : '';
   const ORDER = { requested: 0, assigned: 1, ongoing: 2, ready: 3 };
-  if (!team){ const mine = list.filter(e => e.mine).sort((a,b) => (ORDER[a.status] ?? 1) - (ORDER[b.status] ?? 1) || String(a.due_date || '').localeCompare(String(b.due_date || ''))); $('reqs').hidden = !mine.length; $('reqList').innerHTML = mine.map(card).join(''); }
+  if (!team){ const mine = list.slice().sort((a,b) => (ORDER[a.status] ?? 1) - (ORDER[b.status] ?? 1) || String(a.due_date || '').localeCompare(String(b.due_date || ''))); $('reqs').hidden = !mine.length; $('reqList').innerHTML = mine.map(card).join(''); }
   $('cols').innerHTML = reqCol + (cols.length ? cols.map(p => { const mine = month.filter(e => e.person_id === p.id);
     return `<div class="col"><div class="colh"><strong>${esc(p.name)}</strong><span>${mine.length}</span></div>${mine.map(mini).join('') || '<p class="none">Nothing this month</p>'}</div>`; }).join('')
     : '<p class="none">No tasks this month yet.</p>');
