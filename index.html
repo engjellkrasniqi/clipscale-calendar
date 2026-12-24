@@ -47,13 +47,13 @@
     <span class="status" id="status">Loading…</span>
   </div>
   <p class="note" id="hint"></p>
-  <div class="layout">
+  <div class="layout" id="layout">
     <section class="calwrap">
       <div class="grid" id="grid" aria-label="Month calendar"></div>
       <p class="postsum" id="postSum"></p>
       <div class="legend" id="legend"></div>
     </section>
-    <aside class="board">
+    <aside class="board" id="board">
       <div class="eyebrow">By team member</div>
       <div class="cols" id="cols"></div>
     </aside>
@@ -109,12 +109,26 @@
   <div class="acts"><button class="btn pri" id="dAdd" hidden>+ Add task on this day</button></div>
 </div></dialog>
 
+<dialog id="dShare"><div class="dlg">
+  <div class="dayhead"><h3 id="sTitle">Share links</h3><button class="btn ico" data-close aria-label="Close">×</button></div>
+  <div class="lbl">New link shows these platforms<div class="plats" id="sPlats">
+    <label class="pl pl-youtube"><input type="checkbox" value="youtube" checked>YouTube</label>
+    <label class="pl pl-facebook"><input type="checkbox" value="facebook">Facebook</label>
+    <label class="pl pl-snapchat"><input type="checkbox" value="snapchat">Snapchat</label>
+    <label class="pl pl-tiktok"><input type="checkbox" value="tiktok">TikTok</label>
+  </div></div>
+  <div class="acts"><button class="btn pri" id="sCreate">Create &amp; copy link</button></div>
+  <p class="err" id="sErr" hidden></p>
+  <strong>Links for this client</strong>
+  <div id="sList"></div>
+</div></dialog>
+
 <dialog id="dManage"><div class="dlg">
   <h3>Team &amp; clients</h3>
   <strong>Team members</strong><div id="mPeople"></div>
   <div class="mrow"><input type="text" id="newPerson" placeholder="New team member name" aria-label="New team member"><button class="btn" id="addPerson">Add</button></div>
   <strong>Clients</strong>
-  <p class="note" style="margin:0">“Copy link” gives you a private, view-only link to send that client. It shows only their schedule.</p>
+  <p class="note" style="margin:0">“Share links” makes private, view-only links for a client. You choose which platforms each link shows. Clients never see who on your team a video is assigned to.</p>
   <div id="mClients"></div>
   <div class="mrow"><input type="text" id="newClient" placeholder="New client name" aria-label="New client"><button class="btn" id="addClient">Add</button></div>
   <p class="err" id="mErr" hidden></p>

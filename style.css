@@ -166,3 +166,9 @@ button.tl-item{cursor:pointer}button.tl-item:hover{background:color-mix(in srgb,
 .tl-item>b{font-size:13px;font-variant-numeric:tabular-nums}
 .tl-item>span:nth-child(2){flex:1 1 150px}.tl-item strong{display:block;font-size:14px}.tl-item small{color:var(--mute);font-size:12px}
 @media(max-width:700px){.pc{font-size:10px;padding:0 4px}.pc.none2{display:none}}
+
+/* share links */
+.layout.solo{grid-template-columns:minmax(0,1fr)}
+#dShare{width:min(600px,94vw)}
+.slink{padding:8px 0;border-bottom:1px solid var(--line)}.slink>span{flex:1}
+.slink strong{display:block;font-size:14px}.slink small{color:var(--mute);font-size:12px}

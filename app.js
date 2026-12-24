@@ -29,7 +29,8 @@ let mode = isClient ? 'client' : 'team';
 let people = [], clients = [], entries = [], clientInfo = null;
 const now = new Date(); let view = new Date(now.getFullYear(), now.getMonth(), 1);
 const fil = { client: '', person: '', status: '' };
-const pName = id => people.find(p => p.id === id)?.name || 'Unknown';
+const pName = id => mode === 'client' ? '' : (people.find(p => p.id === id)?.name || 'Unknown');
+const joinDot = (...a) => a.filter(Boolean).join(' · ');
 const client = id => clients.find(c => c.id === id) || { name: 'Unknown client', color: '#888888' };
 
 function range(){
@@ -49,11 +50,9 @@ async function loadMonth(){
       return show('msg');
     }
     clientInfo = data.client;
-    $('eyebrow').textContent = clientInfo.name + ' · schedule with Clipscale';
-    // person names come back directly; build a local people list for filters
-    const names = [...new Set(data.entries.map(e => e.person))].sort();
-    if (names.length > people.length) { people = names.map(n => ({ id: n, name: n })); fillSelects(); }
-    entries = data.entries.map(e => ({ ...e, person_id: e.person, client_id: 'me' }));
+    const only = (clientInfo.platforms || []).map(p => PLATS.find(x => x[0] === p)?.[1]).filter(Boolean);
+    $('eyebrow').textContent = clientInfo.name + ' · schedule with Clipscale' + (only.length ? ' · ' + only.join(', ') : '');
+    entries = data.entries.map(e => ({ ...e, person_id: null, client_id: 'me' }));
     clients = [{ id: 'me', name: clientInfo.name, color: clientInfo.color }];
   } else {
     const days = []; for (let d = parse(from); ymd(d) <= to; d.setDate(d.getDate()+1)) days.push(ymd(d));
@@ -98,7 +97,7 @@ function platBadges(e, full){
 function card(e){
   const c = client(e.client_id), yt = safeUrl(e.youtube_url), subs = e.subtasks || [], team = mode === 'team';
   return `<article class="task" style="--c:${safeColor(c.color)}" data-id="${esc(e.id)}">
-    <div class="thead"><div><strong>${esc(label(e))}</strong><small>${esc(e.title ? c.name + ' · ' : '')}${esc(pName(e.person_id))}</small></div>
+    <div class="thead"><div><strong>${esc(label(e))}</strong><small>${esc(joinDot(e.title && c.name, pName(e.person_id)))}</small></div>
       ${team ? '<button type="button" class="btn sm" data-edit>Edit</button>' : ''}</div>
     ${steps(e.status, 'data-next')}
     ${e.publish_at ? `<small class="post">↑ Planned post: ${esc(fmtDay(ymd(new Date(e.publish_at))))}, ${hm(e.publish_at)}</small>` : ''}
@@ -173,7 +172,7 @@ function renderDay(){
   const team = mode === 'team';
   const item = p => { const c = client(p.e.client_id);
     return `<${team ? 'button type="button"' : 'div'} class="tl-item" style="--c:${safeColor(c.color)}" data-open="${esc(p.e.id)}">
-      <b>${hm(p.at)}</b><span><strong>${p.i != null ? 'Short: ' : ''}${esc(p.name)}</strong><small>${esc(c.name)} · ${esc(pName(p.e.person_id))}</small></span>
+      <b>${hm(p.at)}</b><span><strong>${p.i != null ? 'Short: ' : ''}${esc(p.name)}</strong><small>${esc(joinDot(c.name, pName(p.e.person_id)))}</small></span>
       <span class="ms s-${esc(p.st || 'assigned')}">${STAGES[stageIdx(p.st)][2]}</span>${platBadges(p.e, false)}</${team ? 'button' : 'div'}>`; };
   let tl = '';
   for (let hr = 0; hr < 24; hr++){
@@ -266,11 +265,10 @@ $('cOk').onclick = async () => { $('cOk').disabled = true; try { await pending?.
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
 // ---------- team & clients ----------
-const linkFor = c => location.origin + location.pathname + '?c=' + c.share_token;
 function openManage(){ renderManage(); $('mErr').hidden = true; $('dManage').showModal(); }
 function renderManage(){
   $('mPeople').innerHTML = people.map(p => `<div class="mrow"><input type="text" value="${esc(p.name)}" data-pid="${esc(p.id)}" aria-label="Team member name"><button class="btn ico danger" data-delp="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">×</button></div>`).join('') || '<p class="note">No team members yet.</p>';
-  $('mClients').innerHTML = clients.map(c => `<div class="mrow"><input type="color" class="sw" value="${safeColor(c.color)}" data-ccol="${esc(c.id)}" aria-label="Colour for ${esc(c.name)}"><input type="text" value="${esc(c.name)}" data-cid="${esc(c.id)}" aria-label="Client name"><button class="btn sm" data-copy="${esc(c.id)}">Copy link</button><button class="btn sm" data-reset="${esc(c.id)}" title="Make a new link; the old one stops working">New link</button><button class="btn ico danger" data-delc="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">×</button></div>`).join('') || '<p class="note">No clients yet.</p>';
+  $('mClients').innerHTML = clients.map(c => `<div class="mrow"><input type="color" class="sw" value="${safeColor(c.color)}" data-ccol="${esc(c.id)}" aria-label="Colour for ${esc(c.name)}"><input type="text" value="${esc(c.name)}" data-cid="${esc(c.id)}" aria-label="Client name"><button class="btn sm" data-share="${esc(c.id)}">Share links</button><button class="btn ico danger" data-delc="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">×</button></div>`).join('') || '<p class="note">No clients yet.</p>';
 }
 $('dManage').addEventListener('change', async ev => {
   const t = ev.target; let r = {};
@@ -283,13 +281,48 @@ $('dManage').addEventListener('click', async ev => {
   const d = ev.target.dataset;
   if (d.delp) confirmDo('Remove team member?', `${pName(d.delp)} and all their tasks will be removed.`, async () => { await sb.from('people').delete().eq('id', d.delp); await loadLists(); loadMonth(); });
   if (d.delc) confirmDo('Remove client?', `${client(d.delc).name} and all their tasks will be removed, and their link will stop working.`, async () => { await sb.from('clients').delete().eq('id', d.delc); await loadLists(); loadMonth(); });
-  if (d.copy){
-    const url = linkFor(client(d.copy));
-    try { await navigator.clipboard.writeText(url); ev.target.textContent = 'Copied!'; setTimeout(() => ev.target.textContent = 'Copy link', 1500); }
-    catch { prompt('Copy this link and send it to your client:', url); }
-  }
-  if (d.reset) confirmDo('Make a new link?', `The link you sent ${client(d.reset).name} before will stop working. You'll need to send them the new one.`,
-    async () => { const { error } = await sb.rpc('reset_client_link', { cid: d.reset }); if (error) showErr('mErr', 'Couldn’t reset the link.'); await loadLists(); }, 'New link');
+  if (d.share) openShare(d.share);
+});
+
+// ---------- share links ----------
+let shareFor = null;
+const urlFor = t => location.origin + location.pathname + '?c=' + t;
+const platNames = ps => ps.map(p => PLATS.find(x => x[0] === p)?.[1] || p).join(', ');
+async function copyText(btn, url, label){
+  try { await navigator.clipboard.writeText(url); btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = label, 1500); }
+  catch { prompt('Copy this link and send it to your client:', url); }
+}
+async function openShare(cid){
+  shareFor = cid; $('sErr').hidden = true;
+  $('sTitle').textContent = 'Share links · ' + client(cid).name;
+  if (!$('dShare').open) $('dShare').showModal();
+  await renderShare();
+}
+async function renderShare(){
+  const { data, error } = await sb.from('share_links').select('*').eq('client_id', shareFor).order('created_at');
+  if (error){ $('sList').innerHTML = ''; return showErr('sErr', 'Couldn’t load the links. Run the latest SQL update in Supabase, then try again.'); }
+  const c = client(shareFor);
+  $('sList').innerHTML = (data || []).map(l => `<div class="mrow slink"><span><strong>${esc(platNames(l.platforms))}</strong><small>Made ${esc(fmtDay(l.created_at.slice(0,10)))}</small></span>
+      <button class="btn sm" data-scopy="${esc(l.token)}">Copy</button><button class="btn ico danger" data-sdel="${esc(l.token)}" aria-label="Turn off this link">×</button></div>`).join('') +
+    (c.share_token ? `<div class="mrow slink"><span><strong>All platforms</strong><small>Original link</small></span>
+      <button class="btn sm" data-scopy="${esc(c.share_token)}">Copy</button><button class="btn sm" data-sreset title="Turn off the original link and make a new one">New link</button></div>` : '');
+}
+$('sCreate').onclick = async ev => {
+  const platforms = [...$('sPlats').querySelectorAll('input:checked')].map(i => i.value);
+  if (!platforms.length) return showErr('sErr', 'Tick at least one platform.');
+  $('sErr').hidden = true; ev.target.disabled = true;
+  const { data, error } = await sb.from('share_links').insert({ client_id: shareFor, platforms }).select().single();
+  ev.target.disabled = false;
+  if (error) return showErr('sErr', 'Couldn’t make the link. Run the latest SQL update in Supabase, then try again.');
+  await renderShare();
+  copyText(ev.target, urlFor(data.token), 'Create & copy link');
+};
+$('sList').addEventListener('click', async ev => {
+  const d = ev.target.dataset;
+  if (d.scopy) copyText(ev.target, urlFor(d.scopy), 'Copy');
+  if (d.sdel) confirmDo('Turn off this link?', 'Anyone who has this link won’t be able to open the calendar any more.', async () => { await sb.from('share_links').delete().eq('token', d.sdel); await renderShare(); }, 'Turn off');
+  if (d.sreset !== undefined) confirmDo('Make a new original link?', `The original link you sent ${client(shareFor).name} will stop working.`,
+    async () => { const { error } = await sb.rpc('reset_client_link', { cid: shareFor }); if (error) showErr('sErr', 'Couldn’t reset the link.'); await loadLists(); await renderShare(); }, 'New link');
 });
 async function addItem(kind){
   const inp = $(kind === 'people' ? 'newPerson' : 'newClient'), name = inp.value.trim(); if (!name) return;
@@ -375,6 +408,7 @@ async function startTeam(session){
 if (isClient){
   $('eyebrow').textContent = 'Your schedule with Clipscale';
   $('who').textContent = 'View only';
+  $('fPerson').hidden = $('board').hidden = true; $('layout').classList.add('solo');
   $('hint').textContent = 'This is your private calendar link. Click a day to see the details. It updates whenever our team changes the schedule.';
   show('app'); loadMonth();
 } else {
